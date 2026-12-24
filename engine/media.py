@@ -1,0 +1,47 @@
+"""Turns what Windows says about the playing media into what the rest of Nadi works with."""
+import base64, hashlib, re, unicodedata
+from catalog import SONG, canonical
+
+BROWSER=re.compile(r'(?i)edge|chrom|firefox|brave|opera|vivaldi|308046B0AF4A39CB')
+NAMES=(('msedge','Edge'),('edge','Edge'),('chrome','Chrome'),('firefox','Firefox'),('308046b0af4a39cb','Firefox'),('spotify','Spotify'),
+    ('applemusic','Apple Music'),('itunes','iTunes'),('zunemusic','Media Player'),('brave','Brave'),('opera','Opera'),('vivaldi','Vivaldi'),('vlc','VLC'),('tidal','TIDAL'))
+# "- Remastered 2011" and the like name the same recording.
+EDITION=re.compile(r'(?i)\s+-\s+(?:(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+(?:version|\d{4}))*|(?:single|album|original|mono|stereo)\s+(?:version|mix)|bonus track)\s*$')
+OWNER=re.compile(r'(?i)(?:\s+-\s+topic|(?<=\w)vevo)$')
+
+def app_name(app):
+    low=app.casefold()
+    return next((n for k,n in NAMES if k in low),re.split(r'[\\/!]',app)[-1].removesuffix('.exe')[:24] or 'Player')
+
+def flat(text,size=200):
+    return ' '.join(''.join(c for c in str(text or '') if unicodedata.category(c) not in ('Cf','Cc')).split())[:size]
+
+def heading(app,title,artist,album,known=lambda name:False):
+    """'Artist - Song'. The name of a channel is only an artist when something says so:
+    the titles of other videos are then never sent to a lyrics service."""
+    title,artist=flat(title),flat(artist)
+    if not title:return ''
+    browser=bool(BROWSER.search(app))
+    if artist and (album or not browser):
+        title=EDITION.sub('',title)
+        # A dash separates artist and song later, so the song must not have one of its own.
+        head,*rest=re.split(r'\s+[-–—]\s+',title)
+        return artist+' - '+head+''.join(' (%s)'%r for r in rest)
+    if re.search(r'\s[-–—]\s',title) or not artist:return title
+    owner=OWNER.sub('',artist)
+    return owner+' - '+title if owner!=artist or SONG.search(title) or known(canonical(artist)) else title
+
+def number(value,top=1e14):
+    return float(value) if type(value) in (int,float) and 0<=value<top else 0.
+
+def convert(m,known=lambda name:False):
+    """A message of the window, or None when nothing is open. The key stands for the song, so that its settings come back."""
+    if not isinstance(m,dict):return None
+    app=flat(m.get('app'),200)
+    title=heading(app,m.get('title'),m.get('artist'),m.get('album'),known)
+    if not title:return None
+    duration=number(m.get('duration'),86400)
+    key=base64.urlsafe_b64encode(hashlib.sha256(title.casefold().encode()).digest())[:11].decode()
+    return dict(video=key,title=title,app=app_name(app),ad=False,running=bool(m.get('playing')),paused=not m.get('playing'),
+        pos=min(number(m.get('pos')),duration or 1e9),duration=duration,rate=min(16,number(m.get('rate'))) or 1.,stamp=number(m.get('stamp')),
+        seek=bool(m.get('seek')) and duration>0)

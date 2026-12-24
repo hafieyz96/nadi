@@ -1,0 +1,387 @@
+"""The brain of the Nadi app. The window (Nadi.exe) starts it, writes what Windows plays to its input as JSON lines,
+and reads orders for the player from its output. The page gets its frames from a small server on this PC."""
+import bisect,json,os,re,sys,threading,time,traceback
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from pathlib import Path
+from lyrics import Lyrics,decode
+from catalog import Catalog,bare,canonical,credits
+from spectrum import Spectrum
+from beat import Beat
+from kinetic import LEAD,MOVES,STYLES,Styles,pack
+from director import Director,Loudness,Melody,Switches
+from genre import Genres,Mood
+from media import convert
+
+ROOT=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))
+WEB=ROOT/'web' if getattr(sys,'frozen',False) else ROOT.parent/'web'
+DATA=Path(os.environ.get('NADI_DATA') or Path(os.environ['LOCALAPPDATA'])/'NadiApp')
+LIB=DATA/'Library'
+
+def put(path,data):
+    tmp=path.with_suffix('.new')
+    tmp.write_text(data,encoding='utf-8')
+    for attempt in range(4):
+        try:os.replace(tmp,path);return
+        except PermissionError:time.sleep(.002)
+
+ACTS=re.compile(r'shuffle|motion|visual|catalog|toggle|next|previous|plus|minus|reset|style \d\d?|move [a-z]+|seek \d{1,5}(?:\.\d{1,2})?')
+class Handler(BaseHTTPRequestHandler):
+    protocol_version='HTTP/1.1'
+    def log_message(self,*a):pass
+    def local(self):
+        """Only the app's own page. Web sites cannot read or press anything here."""
+        host='127.0.0.1:%d'%self.server.server_address[1]
+        return self.headers.get('Host')==host and self.headers.get('Origin') in (None,'http://'+host)
+    def answer(self,data,kind):
+        self.send_response(200)
+        for k,v in (('Content-Type',kind),('Content-Length',str(len(data))),('Cache-Control','no-cache'),
+                    ('X-Frame-Options','DENY'),('X-Content-Type-Options','nosniff')):self.send_header(k,v)
+        self.end_headers()
+        self.wfile.write(data)
+    def do_GET(self):
+        self.connection.settimeout(5)
+        if not self.local():return self.send_error(403)
+        path=self.path.partition('?')[0]
+        if path=='/events':return self.stream()
+        if path=='/':return self.answer((WEB/'app.html').read_bytes(),'text/html; charset=utf-8')
+        if path=='/styles.txt': # After substitute(): the page must use the same fonts as the layout.
+            return self.answer('\n'.join('\t'.join('%s=%s'%p for p in s.items()) for s in STYLES).encode(),'text/plain; charset=utf-8')
+        self.send_error(404)
+    def stream(self):
+        """Send every new frame to the page until it closes."""
+        self.close_connection=True
+        self.send_response(200)
+        for k,v in (('Content-Type','text/event-stream'),('Cache-Control','no-store'),('Connection','close')):self.send_header(k,v)
+        self.end_headers()
+        stage=self.server.stage;sent=None
+        try:
+            while not self.server.closing:
+                with stage.changed:
+                    fresh=stage.changed.wait_for(lambda:stage.data is not sent,1) and stage.data
+                    sent=stage.data
+                self.wfile.write(b'data: '+fresh+b'\n\n' if fresh else b': wait\n\n')
+                self.wfile.flush()
+        except OSError:pass
+    def do_POST(self):
+        self.connection.settimeout(2)
+        size=self.headers.get('Content-Length','')
+        # Read a wrong body too: Windows resets a connection that closes with unread data, and the answer is lost.
+        body=self.rfile.read(min(int(size),8192)).decode('ascii','replace') if size.isdecimal() and len(size)<5 else ''
+        if self.path!='/act' or not self.local() or self.headers.get('X-Nadi')!='1' or not ACTS.fullmatch(body):
+            self.close_connection=True
+            return self.send_error(403)
+        self.server.panel.asked.append(body)
+        self.send_response(204);self.end_headers()
+
+class Stage:
+    """The newest frame for the page."""
+    def __init__(self):self.data=None;self.changed=threading.Condition()
+    def send(self,data):
+        with self.changed:self.data=data;self.changed.notify_all()
+
+def load(path):
+    if not path.exists() or path.stat().st_size>2_000_000:return Lyrics()
+    return Lyrics(decode(path.read_bytes()))
+
+def positions(d,now):
+    elapsed=min(1.4,max(0,now-d['stamp']/1000)) if d['running'] else 0
+    pos=d['pos']+elapsed*d['rate']
+    return min(pos,d['duration']) if d['duration'] else pos
+
+def clock(t):return '%d:%02d'%divmod(int(t),60)
+
+MUSIC=r'(?:official\s+(?:(?:music|lyrics?|lirik|karaoke)\s+)?(?:video|audio|lyrics?|lirik|mv)|lyrics?(?:\s+video)?|(?:versi\s+)?lirik(?:\s+(?:video|lagu))?|video lirik|mu[sz]ik? video(?:\s+rasmi)?|karaoke|kinetic typography|visuali[sz]er)'
+def song(title):
+    suffix=r'(?i)(?:\s*(?:[\[(]'+MUSIC+r'[\])]|[|–—-]\s*'+MUSIC+r'))+\s*$'
+    title=re.sub(r'^\(\d+\)\s+','',title.strip())
+    title=re.sub(r'(?i)(?:\s+[|–—-]\s+[\[(]?'+MUSIC+r'[\])]?)+\s*$','',title)
+    artist,_,track=re.sub(r'\s+[–—-]\s+',' - ',title).rpartition(' - ')
+    if re.search(suffix,artist):artist,track=track,artist
+    track=bare(re.sub(suffix,'',track))
+    return bare(artist),re.sub(r'(?i)(?<=\S)\s+(?:'+MUSIC+r')$','',track)
+
+MARK=re.compile(r'(?i)[\[(][^\])]*\b(?:official|video|audio|lyrics?|lirik|mv|4k|hd)\b')
+TAIL=re.compile(r'(?i)(?:\s*[\[(][^\])]*\b(?:official|4k|hd|upgrade|remastered)\b[^\])]*[\])]|\s+official\s(?:.*\s)?(?:video|audio|mv|lyrics?)\b.*|\s+(?:hd|4k)\s+upgrade)+\s*$')
+def billing(title,tag='',known=lambda name:False):
+    """(artist, song) to show. Many titles are written the other way round: Song - Artist.
+    tag is the artist that the lyrics name, known tells whether an artist of that name exists."""
+    artist,track=song(title)
+    if artist and track:
+        real=lambda s:any(known(n) for n in credits(s))
+        named=lambda s:bool(tag) and canonical(tag)==canonical(s)
+        left,_,right=re.sub(r'\s+[–—-]\s+',' - ',title).rpartition(' - ')
+        if real(artist)!=real(track):turned=real(track)
+        elif named(artist)!=named(track):turned=named(track)
+        # A video label stands behind the name of the song.
+        else:turned=bool(MARK.search(left)) and not MARK.search(right) and canonical(bare(left))==canonical(artist)
+        if turned:artist,track=track,artist
+    artist,track=[TAIL.sub('',s) or s for s in (artist,track)]
+    if artist and track.casefold().startswith(artist.casefold()+' '):track=track[len(artist):].strip(' -–—:|') or track
+    return artist or tag,track
+
+def signature(parts):
+    return tuple(' '.join(re.findall(r'\w+',s.casefold())) for s in parts)
+
+class Library:
+    """The user's own files, named Artist - Title.lrc or Artist - Title [197s].lrc"""
+    def __init__(self):
+        self.stamp=None;self.index={};self.check_at=0;self.query=None;self.result=None
+    def match(self,d,now):
+        query=(d['title'],round(d['duration']))
+        if query==self.query and now<self.check_at:return self.result
+        self.query=query;self.check_at=now+.75;self.result=None
+        if not LIB.is_dir():return None
+        stamp=LIB.stat().st_mtime_ns
+        if stamp!=self.stamp:
+            index={}
+            for p in LIB.iterdir():
+                if p.suffix.lower() not in ('.lrc','.vtt','.srt','.txt') or not p.is_file():continue
+                stem=p.stem
+                tag=re.search(r'\s*\[(\d{1,6})s\]$',stem,re.I)
+                name=signature(song(stem[:tag.start()] if tag else stem))
+                if all(name):index.setdefault(name,[]).append((int(tag[1]) if tag else None,p))
+            self.index=index;self.stamp=stamp
+        name=signature(song(d['title']))
+        ranked=[]
+        for length,p in self.index.get(name,[]) or self.index.get(name[::-1],[]):
+            delta=abs(length-query[1]) if length is not None else 3
+            if length is not None and delta>2:continue
+            ranked.append(((delta,p.suffix.lower()=='.txt'),p))
+        ranked.sort()
+        if ranked and (len(ranked)==1 or ranked[0][0]!=ranked[1][0]):self.result=ranked[0][1]
+        return self.result
+
+def order(**what):
+    """An order for the player, which the window gives to Windows."""
+    print(json.dumps(what),flush=True)
+
+TITLE=6 # Seconds a title stays, on stage or below the first lines.
+SOUND=40 # Level of the loudest band that counts as sound from the PC.
+SHORTEST=45 # Seconds. Ads and clips below this are not looked up.
+class Panel:
+    def __init__(self):
+        self.library=Library();self.catalog=Catalog(DATA/'Lyrics')
+        self.spectrum=Spectrum();self.beat=Beat()
+        self.busy=self.heard=self.since=0;self.sounding=0;self.plays=0;self.pcmood=Mood()
+        self.styles=Styles();self.genres=Genres(DATA/'genres.json');self.mood=Mood()
+        self.director=Director();self.loudness=Loudness();self.melody=Melody();self.switches=Switches();self.move=''
+        self.asked=[]
+        self.shown=0;self.drawn=0;self.enter=None # Seconds the title was visible, and when it came.
+        self.vid='';self.page=0;self.version=None
+        self.tip='';self.until=0;self.spec=0;self.lyrics=Lyrics();self.switched=0
+        self.settings=DATA/'preferences.json'
+        try:self.prefs=json.loads(self.settings.read_text(encoding='utf-8'))
+        except (OSError,ValueError):self.prefs={}
+        if not isinstance(self.prefs,dict):self.prefs={}
+        self.styles.pick(self.prefs.get('style',0))
+    def message(self,text):
+        self.tip=text;self.until=time.monotonic()+2.6
+    def known(self,name):return bool(self.genres.known.get(name))
+    def mode(self,what):
+        """'auto', 'on' or 'off' for 'animate' and 'visual'."""
+        found=self.prefs.get(what,'auto')
+        return found if found in ('auto','on','off') else 'auto'
+    def on(self,what):
+        mode=self.mode(what)
+        return mode=='on' or mode=='auto' and (self.switches.animated if what=='animate' else self.switches.visual)
+    def command(self,cmd,d):
+        if cmd in ('toggle','next','previous'):return order(do=cmd)
+        if cmd.startswith('seek '):
+            if d and d['seek']:order(do='seek',at=min(float(cmd[5:]),max(0,d['duration']-.2)))
+            else:self.message('This player does not allow jumping')
+            return
+        if cmd in ('motion','visual'):
+            # Auto follows the song. The user's own choice always wins.
+            what='animate' if cmd=='motion' else 'visual'
+            mode=self.prefs[what]=dict(auto='off',off='on',on='auto')[self.mode(what)]
+            names=dict(auto='Auto, follows the song',off='Reduced' if cmd=='motion' else 'Off',on='On')
+            self.message(('Animation' if cmd=='motion' else 'Visualizer')+'  ·  '+names[mode])
+        elif cmd=='shuffle':self.styles.next();self.prefs['style']=0
+        elif cmd.startswith('style '):self.prefs['style']=int(cmd[6:]);self.styles.pick(self.prefs['style'])
+        elif cmd.startswith('move '):
+            if cmd[5:] in ('auto',*MOVES):self.prefs['move']=cmd[5:]
+        elif cmd=='catalog':
+            self.prefs['catalog']=not self.prefs.get('catalog',True)
+            self.message('Online lyrics on' if self.prefs['catalog'] else 'Online lyrics off')
+        elif cmd in ('plus','minus','reset'):
+            if not d:return self.message('Play a song first')
+            step=1 if cmd=='plus' else -1;key=d['video']
+            if self.lyrics.plain:self.page=0 if cmd=='reset' else max(0,min(self.page+step,len(self.lyrics.plain)-1))
+            else:self.prefs[key]=0 if cmd=='reset' else max(-60000,min(60000,self.prefs.get(key,0)+100*step))
+            if not self.prefs.get(key):self.prefs.pop(key,None)
+        put(self.settings,json.dumps(self.prefs))
+    def song_time(self,pos,d):
+        at=self.lyrics.song_time(pos)
+        return None if at is None else at-self.prefs.get(d['video'],0)/1000
+    def listen(self,d,bands,now):
+        """Levels of the PC while no known player plays, or None if there is nothing to hear."""
+        if d and d['running']:self.busy=now
+        if now-self.busy<2:self.sounding=self.heard=0;return None
+        if max(bands,default=0)>SOUND:
+            if now-self.heard>.5:self.since=now
+            self.heard=now
+        # A short beep is not music. A short silence is not the end of it.
+        if not self.sounding and self.heard==now and now-self.since>1:
+            self.sounding=now;self.plays+=1;self.pcmood.reset()
+        elif self.sounding and now-self.heard>4:self.sounding=0
+        return (bands or [0]*24) if self.sounding else None
+    def billed(self,d):return billing(d['title'],self.lyrics.artist,lambda name:self.known(canonical(name)))
+    def opening(self,d,row,pos,playing,step,quiet):
+        """A song with lyrics: (title on stage, seconds until it leaves, title below the lines)."""
+        _,track=self.billed(d)
+        rate=d['rate'] or 1
+        gap=(self.lyrics.first()+self.prefs.get(d['video'],0)/1000-pos)/rate if self.lyrics.cues else 0
+        if row[10]=='BREAK' and gap>0 and track:
+            if not playing:return track,None,''
+            left=min(TITLE-self.shown,gap-.05)
+            # Too short to read on stage: leave it to the small title.
+            if left>0 and (self.enter is not None or left>1.5):
+                self.shown+=step
+                return track,left,''
+        if playing and quiet and self.shown<TITLE and track:
+            self.shown+=step
+            return '',None,'♪  '+'  ·  '.join(filter(None,(track,self.billed(d)[0])))
+        return '',None,''
+    def chorus(self,d):
+        """1 while the chorus of these lyrics is sung."""
+        if not d or self.sounding or not self.lyrics.cues:return 0
+        t=self.song_time(positions(d,time.time()),d)
+        return int(t is not None and any(a<=t<b for a,b in self.lyrics.chorus))
+    def scene(self,d,now,row):
+        """Kinetic layout for the row that draw() returned. Sets whether this line is animated, row[13]."""
+        whole=row
+        self.melody.hear(row[14:38],now-self.drawn)
+        self.move=self.prefs.get('move','auto')
+        if self.move=='auto':self.move=''
+        if row[10]=='AUDIO':
+            self.pcmood.hear(row[14:38]);self.drawn=now
+            self.switches.animated=self.switches.visual=True # Nothing but the visualizer is on stage.
+            style=self.styles.choose(None if d else dict(video='pc%d'%self.plays,ad=False),None,self.pcmood.tags(),now)
+            return pack(style,row,Lyrics(),now-self.sounding,1,self.tip if now<self.until else '','your choice' if self.styles.fixed else '')
+        playing=bool(d and d['running'])
+        pos=positions(d,time.time()) if d else 0
+        if self.lyrics.cues and row[10] in ('WORD','LINE'):pos=self.song_time(pos,d) or 0
+        quiet=now>=self.until;step=min(.2,max(0,now-self.drawn))
+        caption=self.tip if not quiet else row[4] if not d or row[10]=='VIDEO' else ''
+        artist,track=self.billed(d) if d else ('','')
+        tags=self.genres.get(artist,now) if self.prefs.get('catalog',True) and d and (not d['duration'] or d['duration']>=SHORTEST) else {}
+        label='your choice' if self.styles.fixed else next(iter(tags or {}),'')
+        if playing:self.mood.hear(row[14:38]);self.loudness.hear(row[14:38],step)
+        # Without lyrics the title only opens the song. Then the stage belongs to the visualizer.
+        leave=None
+        if row[10]=='VIDEO':
+            if track:row=[*row[:3],track,*row[4:]]
+            if playing and self.spec>now:
+                self.shown+=step
+                leave=TITLE-self.shown
+                if leave<=0:row=[*row[:3],'·',*row[4:]];caption=self.tip if now<self.until else ''
+        elif d and (self.lyrics.cues or self.lyrics.plain):
+            title,leave,small=self.opening(d,row,pos if row[10]=='BREAK' else 0,playing,step,quiet)
+            if title:row=[*row[:3],title,*row[4:]]
+            if quiet:caption=small
+        self.drawn=now
+        # The title keeps its place in time, also when lyrics are found while it is on stage.
+        if playing and row[10] in ('VIDEO','BREAK') and not row[3].startswith('·'):
+            self.enter=pos if self.enter is None else min(self.enter,pos)
+        style=self.styles.choose(d,tags,self.mood.tags(),now if playing else None)
+        if self.prefs.get('style') and not self.styles.fixed:
+            self.prefs['style']=0;put(self.settings,json.dumps(self.prefs))
+        singing=bool(self.lyrics.cues) and row[10] in ('WORD','LINE')
+        i=max(0,bisect.bisect_right(self.lyrics.times,pos+LEAD)-1) if singing else -1
+        if playing:
+            self.switches.hear(row[14:38],step)
+            if self.lyrics.cues:
+                chorus=self.chorus(d)
+                self.switches.decide(now,i,self.beat.n,STYLES[style]['move'],chorus,singing,
+                    bool(self.lyrics.chorus) and not chorus,self.director.speed(self.lyrics,i) if singing else 0)
+            else:self.switches.animated=self.switches.visual=True
+            row[13]=whole[13]=int(self.on('animate'))
+        if not self.move and singing:
+            self.move=self.director.choose(self.lyrics,i,STYLES[style]['move'],self.loudness.rank())
+        return pack(style,row,self.lyrics,pos,d['rate'] if playing else 0,caption,label,leave,self.enter or 0,not row[13],artist)
+    def draw(self,d,now):
+        motion=int(self.on('animate'))
+        bands=self.spectrum.levels(now)
+        sound=self.listen(d,bands,now)
+        key=d['video'] if d else ''
+        if self.vid!=key:
+            self.mood.reset();self.loudness.reset();self.melody.reset();self.switches.reset()
+            self.vid=key;self.version=None;self.shown=0;self.enter=None;self.page=0;self.spec=0;self.lyrics=Lyrics();self.switched=now
+        if sound:
+            self.beat.hear(sound,'PC',now)
+            return ['THIS PC','','','','',0,0,1,'',0,'AUDIO','+0 ms','',motion,*sound]
+        if not d:return ['','','','','',0,0,1,'',0,'READY','+0 ms','',motion,*([0]*24)]
+        path=self.library.match(d,now)
+        if not path and self.prefs.get('catalog',True):path=self.catalog.saved(*song(d['title']),d)
+        version=(path,path.stat().st_mtime_ns) if path and path.is_file() else 0
+        if version!=self.version:
+            try:self.lyrics=load(path) if version else Lyrics()
+            except (ValueError,UnicodeError,OSError):
+                self.lyrics=Lyrics();self.message('File could not be read. Try UTF-8.')
+            self.version=version;self.page=0
+            if self.lyrics.near:self.tip='Other version of this song  ·  Adjust with − and + if needed';self.until=now+7
+        pos=positions(d,time.time());duration=d['duration'];delay=self.prefs.get(key,0)
+        if self.lyrics.cues or self.lyrics.plain:
+            at=self.song_time(pos,d)
+            row=list(self.lyrics.frame(None if at is None else at+LEAD,self.page))
+            if not row[1]:row[1]='·   ·   ·'
+        else:
+            artist,track=song(d['title'])
+            look=self.prefs.get('catalog',True) and duration>=SHORTEST
+            row=[artist,track or d['app'],self.catalog.status(artist,track,d,now) if look else 'No lyrics',0,0,min(1,(now-self.switched)/.45),'VIDEO']
+        if not d['running']:bands=[]
+        self.beat.hear(bands,'PC',now)
+        if any(bands):self.spec=now+1.35
+        return [d['app'],d['title'],*row[:6],clock(pos)+'   /   '+(clock(duration) if duration else 'LIVE'),
+            pos/duration if duration else 0,row[6],'Line' if self.lyrics.plain else '%+d ms'%delay,
+            'PC' if self.spec>now else 'NO AUDIO',motion,*(bands or [0]*24)]
+    def frame(self,d,now):
+        """Everything the page needs."""
+        row=self.draw(d,now)
+        row+=self.scene(d,now,row)
+        row+=[self.beat.n,self.beat.strength,self.prefs.get('move','auto'),self.move,self.chorus(d),round(self.melody.note,2),round(self.melody.swell,2),
+            int(self.on('visual')),self.mode('animate'),self.mode('visual')]
+        artist,track=self.billed(d) if d else ('','')
+        return dict(row=row,artist=artist,track=track,paused=not (d and d['running']) and not self.sounding,duration=d['duration'] if d else 0,
+            seek=bool(d and d['seek']),online=self.prefs.get('catalog',True),fixed=self.styles.style+1 if self.styles.fixed else 0)
+
+class Inbox:
+    """What the window says, one JSON object per line. The end of the input is the end of the app."""
+    def __init__(self,pipe,known):
+        self.media=None;self.at=-99;self.open=True;self.pipe=pipe;self.known=known
+        threading.Thread(target=self.read,daemon=True).start()
+    def read(self):
+        try:
+            for line in self.pipe:
+                try:self.media=convert(json.loads(line.decode('utf-8-sig')).get('media'),self.known);self.at=time.monotonic()
+                except (ValueError,AttributeError):continue
+        except OSError:pass
+        self.open=False
+
+def serve():
+    LIB.mkdir(parents=True,exist_ok=True)
+    server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+    panel=server.panel=Panel();stage=server.stage=Stage()
+    server.closing=False;server.daemon_threads=True
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    inbox=Inbox(sys.stdin.buffer,panel.known)
+    order(port=server.server_address[1])
+    previous=None;written=0
+    while inbox.open:
+        now=time.monotonic()
+        d=inbox.media if now-inbox.at<4 else None
+        try:
+            while panel.asked:panel.command(panel.asked.pop(0),d)
+            data=json.dumps(panel.frame(d,now)).encode()
+            if data!=previous or now-written>1:stage.send(data);previous=data;written=now
+        except (OSError,UnicodeError,ValueError):pass
+        time.sleep(.033 if d and d['running'] or panel.sounding else .08)
+    panel.spectrum.stop()
+    server.closing=True
+    server.server_close()
+
+if __name__=='__main__':
+    try:serve()
+    except Exception:
+        (DATA/'error.log').write_text(traceback.format_exc(),encoding='utf-8')
+        raise

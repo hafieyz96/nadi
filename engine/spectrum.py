@@ -1,0 +1,35 @@
+"""Frequency levels of what this PC plays. Spectrum.exe listens, and nothing is saved."""
+import os, subprocess, sys, threading, time
+from pathlib import Path
+
+EXE=Path(sys.executable).parent.parent/"Spectrum.exe" if getattr(sys,"frozen",False) else Path(__file__).parent.parent/"dist/Nadi/Spectrum.exe"
+class Spectrum:
+    def __init__(self):
+        self.proc=None;self.reading=None;self.next_try=0
+    def stop(self):
+        proc,self.proc=self.proc,None
+        if proc is not None and proc.poll() is None:
+            try:proc.terminate()
+            except OSError:pass
+        self.reading=None
+    def _read(self,proc):
+        with proc.stdout as pipe:
+            for line in pipe:
+                if proc is not self.proc:break
+                try:values=list(map(int,line.split(b',')))
+                except ValueError:continue
+                if len(values)==24 and all(0<=v<=255 for v in values):self.reading=(proc,time.monotonic(),values)
+    def start(self):
+        self.proc=subprocess.Popen([str(EXE),'all',str(os.getpid())],
+            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,stdin=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW)
+        threading.Thread(target=self._read,args=(self.proc,),daemon=True).start()
+    def levels(self,now):
+        """24 levels, or [] when nothing was heard lately."""
+        if self.proc is None or self.proc.poll() is not None:
+            self.stop()
+            if now>=self.next_try:
+                self.next_try=now+5
+                try:self.start()
+                except OSError:pass
+        r=self.reading
+        return r[2] if r and r[0] is self.proc and now-r[1]<.35 else []

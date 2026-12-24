@@ -1,0 +1,57 @@
+# Nadi
+
+Lyrics that move with your music, on Windows. Nadi follows whatever plays on the PC (YouTube in any browser, Spotify and other players), finds timed lyrics and turns them into a lyric video. No browser extension is needed.
+
+![Widget](docs/widget.png)
+
+![Cinema](docs/cinema.png)
+
+## Three views
+
+- **Widget**: a small card with the lyrics and player controls.
+- **Desktop**: only the words, on your wallpaper and below your windows. Clicks go through them. Right-click the Nadi icon near the clock to move them or go back.
+- **Cinema**: a full screen lyric video. `Esc` leaves it.
+
+There are 20 styles and 18 ways for the words to move. *Auto* picks what suits the song. Keys: `Space` play or pause, `S` style, `V` visualizer, `A` animation, `F` cinema, arrows jump 5 seconds.
+
+## Install
+
+Run `NadiSetup.exe`. It installs for you only, without administrator rights. It is not signed, so Windows can show "Windows protected your PC": choose *More info*, then *Run anyway*. Remove it in Settings > Apps.
+
+It needs 64-bit Windows with Microsoft Edge WebView2, which is part of Windows 11. It was made and tested on Windows 11.
+
+## What it sends
+
+The artist and title of the song go to [LRCLIB](https://lrclib.net), and to NetEase Cloud Music when LRCLIB has no timed lyrics. The artist goes to [MusicBrainz](https://musicbrainz.org) to choose a style. Turn this off with *Find lyrics online*. Nadi listens to how loud the PC is in 24 ranges of notes, and saves no sound.
+
+Browser videos whose title has no artist are looked up only when something says that they are music.
+
+## Your own lyrics
+
+Right-click the icon near the clock, choose *Folder for my own lyrics*, and put files there named `Artist - Title.lrc` or `Artist - Title.srt`.
+
+## Limits
+
+- Windows does not tell which video plays, so a spoken intro or an ad inside a music video is not skipped. Use − and + to shift the lyrics.
+- A player must tell Windows the length and position of the song. Browsers and Spotify do.
+
+## Build
+
+Needs Windows 11 and Python 3.12. The C# compiler is part of Windows.
+
+```powershell
+python -m venv build\venv
+build\venv\Scripts\pip install -r requirements.txt
+Invoke-WebRequest https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.4402.50 -OutFile build\wv2.zip
+Expand-Archive build\wv2.zip build\nuget\wv2
+.\build.ps1
+```
+
+`dist\NadiSetup.exe` is the installer. Tests: `build\venv\Scripts\python tests\check.py`
+
+| Part | What it does |
+|---|---|
+| `host/Nadi.cs` | The window, the tray icon, and what Windows plays |
+| `host/Spectrum.cs` | Listens to the sound of the PC for the visualizer |
+| `engine/` | Finds lyrics, times the words, chooses style and motion |
+| `web/app.html` | Draws everything |

@@ -1,0 +1,321 @@
+"""Background LRCLIB lookup. Timed lyrics are saved as LRC files in a local cache."""
+import json
+import re
+import threading
+import time
+import unicodedata
+from http.client import HTTPException
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+from lyrics import Lyrics
+try:import yaml
+except ImportError:yaml=None
+
+def canonical(value):
+    return ' '.join(re.findall(r'\w+',unicodedata.normalize('NFKC',value).casefold()))
+
+LABEL=re.compile(r'(?i)\s*[\[(]\s*(?:(?:official|original|animated|music|muzik|rasmi|lagu|lyrics?|lyrical|lirik|versi lirik|color coded|video|audio|clip|klip|karaoke|with|visuali[sz]er|explicit|hd|hq|uhd|4k|1080p|m/?v)\b[\s/|,.-]*)+[\])]')
+GUEST=re.compile(r'(?i)\s*[\[(]\s*(?:feat|ft|featuring)\b[^\])]*[\])]|\s+(?:feat\.|ft\b\.?|featuring\b)\s*[^\[(]+')
+
+def bare(value):
+    """Drop video labels and guest credits. (Live) or (Remix) stay: they are other recordings."""
+    # YouTube wraps @handles in invisible direction marks.
+    value=''.join(c for c in value if unicodedata.category(c)!='Cf')
+    value=re.sub(r'(?<!\w)@(?=\w)','',value)
+    text=' '.join(GUEST.sub(' ',LABEL.sub(' ',value)).split()) or value.strip()
+    return re.sub(r'^["“”](.+)["“”]$',r'\1',text)
+
+def credits(artist):
+    """The full credit first ("Simon & Garfunkel"), then each name in it."""
+    parts=re.split(r'(?i)\s*[,;&/×]\s*|\s+(?:x|and|with|feat\.?|ft\.?|featuring)\s+',artist)
+    return list(dict.fromkeys(p for p in (artist,*parts) if canonical(p)))
+
+def names(artist):
+    # Without spaces, so the handle ElectricCallboy equals Electric Callboy.
+    return {canonical(p).replace(' ','') for p in credits(artist)}
+
+# Words around a song name that say nothing about the recording, in English and Malay.
+NOISE=set("""official original video videos audio music muzik lyric lyrics lirik liriks lyrical clip klip mv m v rasmi
+hd hq uhd 4k 1080p 720p full lagu song visualizer visualiser color colour coded explicit remaster remastered karaoke
+with dengan the and dan by oleh feat ft featuring ost tema theme new baru terbaru lyricby""".split())
+# Another performance has other timing, so these must be on both sides.
+VERSION=re.compile(r'(?:live|cover|remix|acoustic|akustik|unplugged|instrumental|reimagined|reprise|demo|piano|sped|slowed|nightcore|'
+    r'medley|mashup|konsert|concert|versi|version|ver|edit|parodi|parody|reaction|tutorial|practice|dj|koplo|orkestra|acapella|'
+    r'(?:ajl|sfmm|ffm|jamminghot)\d*)$')
+HONORIFIC=set('dato datuk datin dato\' tan sri seri dr tun puan ustaz'.split())
+SPLIT=re.compile(r'[|()\[\]{}"“”‘:/•]|\s[-–—~]+|[-–—~]+\s|(?<!\w)[\'’]|[\'’](?!\w)')
+
+SONG=re.compile(r'(?i)\b(?:lirik|lyrics?|official|rasmi|m/?v|lagu|ost|karaoke|music video|muzik)\b')
+
+def words(text):return canonical(re.sub(r"(?<=\w)['’`](?=\w)",'',text)).split()
+def person(name):
+    out=[w for w in words(name) if w not in HONORIFIC] or words(name)
+    return out[:-1] if len(out)>1 and out[-1]=='band' else out
+def pieces(text):return [w for w in map(words,SPLIT.split(text)) if w]
+def within(small,big):
+    """Where the name is in the words, also when one side is written without spaces."""
+    goal=''.join(small)
+    for i in range(len(big)):
+        run=''
+        for j in range(i,len(big)):
+            run+=big[j]
+            if run==goal:return i,j+1
+            if len(run)>=len(goal):break
+    return None
+
+def same(video,artist,track):
+    """Does this video title name the artist and the track, and no other version of it?"""
+    text=re.sub(r'(?i)\bversi lirik\b','lirik',video)
+    text=''.join(c for c in GUEST.sub(' ',text) if unicodedata.category(c)!='Cf')
+    track=re.sub(r'(?i)\s+-\s+topic$','',track);artist=re.sub(r'(?i)\s+-\s+topic$','',artist)
+    # Someone saved the lyrics under the name of the video itself.
+    if len(words(track))>3 and words(track)==words(video):return True
+    parts=[[w for w in p if w not in HONORIFIC] for p in pieces(text)]
+    people=[p for p in map(person,credits(artist)) if p]
+    everyone=[p for p in people if any(within(p,q) for q in parts)]
+    if not everyone:return False
+    # The record's own title, without credits such as "(OST ...)" or a repeated artist.
+    own=[p for p in pieces(GUEST.sub(' ',track)) if not p[0] in ('ost','from','feat','ft','with') and p not in people]
+    own=[q for q in ([w for w in p if w not in NOISE] for p in own) if q] or pieces(GUEST.sub(' ',track))
+    if not own:return False
+    said={w for p in parts for w in p}
+    versions=lambda ws:{w for w in ws if VERSION.match(w)}
+    if versions(said)!=versions(w for p in pieces(track) for w in p):return False
+    forms=[own[0]] if all(set(p)<=said for p in own[1:]) else []
+    if len(own)>1:forms.append([w for p in own for w in p])
+    joined=lambda ws:''.join(ws)
+    for goal in forms:
+        for i in range(len(parts)):
+            for j in (i+1,i+2):
+                seg=[w for p in parts[i:j] for w in p]
+                # Take the artist out of a piece such as "Iklim-Suci Dalam Debu", but not when it is the title itself.
+                tries=[seg] if any(within(p,q) for p in people for k,q in enumerate(parts) if not i<=k<j) else []
+                for p in everyone:
+                    at=within(p,seg)
+                    if at:tries.append(seg[:at[0]]+seg[at[1]:])
+                for t in tries:
+                    if joined(t)==joined(goal) or joined(w for w in t if w not in NOISE)==joined(w for w in goal if w not in NOISE)!='':return True
+    return False
+
+def query(video):
+    """The title without labels, for a free search."""
+    text=''.join(c for c in video if unicodedata.category(c)!='Cf')
+    return ' '.join(w for p in pieces(GUEST.sub(' ',text)) for w in p if w not in NOISE and w not in HONORIFIC)
+
+def matches(artist,title,duration,records,video='',slack=2):
+    """Same song within two seconds, as (kind,delta,id), word timing first."""
+    candidates=[]
+    other=False
+    text=video or (artist+' - '+title if artist else title)
+    for row in records:
+        if not isinstance(row,dict):continue
+        if not all(isinstance(row.get(k),str) for k in ('artistName','trackName')):continue
+        if type(row.get('duration')) not in (int,float):continue
+        if not same(text,row['artistName'],row['trackName']):continue
+        delta=abs(row['duration']-duration)
+        if not delta<=slack:
+            other=True
+            continue
+        kind=next((i for i,k in enumerate((('hasWordSync',),('hasSyncedLyrics','syncedLyrics'),('hasPlainLyrics','plainLyrics'),('instrumental',)))
+                   if any(row.get(x) for x in k)),4)
+        candidates.append((kind,delta,row['id'] if type(row.get('id')) is int else 0))
+    return sorted(candidates),other
+
+def availability(artist,title,duration,records,video=''):
+    candidates,other=matches(artist,title,duration,records,video)
+    if not candidates:return 'LRCLIB  ·  No matching version' + ('  ·  Other version exists' if other else '')
+    kind=candidates[0][0]
+    return ('LRCLIB  ·  Word timing found  ·  Not saved',
+            'LRCLIB  ·  Line timing found  ·  Not saved',
+            'LRCLIB  ·  Untimed text only',
+            'LRCLIB  ·  Instrumental','LRCLIB  ·  No lyrics')[kind]
+
+def fetch(path,kind,limit,form='application/json'):
+    request=Request(path,headers={
+        'User-Agent':'Nadi/1.0 (desktop lyrics app)',
+        'Accept':'application/json'})
+    with urlopen(request,timeout=6) as response:
+        if response.headers.get_content_type() not in ('application/json',form):raise ValueError()
+        data=json.loads(response.read(limit))
+        if not isinstance(data,kind):raise ValueError()
+        return data
+
+def timecode(ms):
+    return '%02d:%02d.%03d'%(ms//60000,ms//1000%60,ms%1000)
+
+def word_lrc(source):
+    """LRCLIB lyricsfile (YAML) to LRC with a <time> before every word."""
+    if yaml is None or not isinstance(source,str):return ''
+    try:data=yaml.load(source,getattr(yaml,'CSafeLoader',yaml.SafeLoader))
+    except yaml.YAMLError:return ''
+    lines=data.get('lines') if isinstance(data,dict) else None
+    good=lambda x:type(x) is int and 0<=x<36000000
+    rows=[l for l in lines if isinstance(l,dict) and good(l.get('start_ms'))] if isinstance(lines,list) else []
+    rows.sort(key=lambda l:l['start_ms'])
+    out=[]
+    for i,line in enumerate(rows):
+        words=line.get('words')
+        words=[w for w in words if isinstance(w,dict) and good(w.get('start_ms'))] if isinstance(words,list) else []
+        flat=lambda x:re.sub(r'\s+',' ',str(x or '')).replace('<','‹').replace('>','›')
+        text=''.join('<%s>%s'%(timecode(w['start_ms']),flat(w.get('text'))) for w in words) or flat(line.get('text'))
+        out.append('[%s]%s'%(timecode(line['start_ms']),text))
+        # Clear the line only for a real vocal break, not for a breath.
+        end=line.get('end_ms')
+        following=rows[i+1]['start_ms'] if i+1<len(rows) else float('inf')
+        if good(end) and end>line['start_ms'] and following-end>2000:
+            out.append('[%s]'%timecode(end+400))
+    return '\n'.join(out)
+
+def timed(record):
+    """Best timed text in a record, or '' when it has none that Nadi can show."""
+    for text in (word_lrc(record.get('lyricsfile')),record.get('syncedLyrics')):
+        if isinstance(text,str) and any(c.text for c in Lyrics(text).cues):return text
+    return ''
+
+def segments(video,duration):
+    """Windows does not tell which video plays, so the parts that are not music are unknown here."""
+    return []
+
+def choose(artist,title,duration,records,video='',slack=2):
+    """Timed (text, length difference, artist) on which most uploads of this recording agree, word timing first."""
+    rows={}
+    for row in records:
+        if isinstance(row,dict) and type(row.get('id')) is int:rows[row['id']]=row
+    options=[]
+    for kind,delta,number in matches(artist,title,duration,list(rows.values()),video,slack)[0]:
+        text=timed(rows[number]) if kind<2 and number else ''
+        if text:options.append((kind,delta,next(c.start for c in Lyrics(text).cues if c.text),text,number))
+    if slack>2:options=[o for o in options if o[1]<=min(x[1] for x in options)+1]
+    if not options:return None
+    first=sorted(o[2] for o in options)
+    middle=first[(len(first)-1)//2]
+    best=min(options,key=lambda o:(abs(o[2]-middle)>1,o[0],abs(o[2]-middle),o[1]))
+    return best[3],best[1],rows[best[4]]['artistName']
+
+# A line such as "composer : name" in Chinese at the top of a NetEase file.
+CREDIT=re.compile(r'(?m)^\[[\d:.]+\]\s*[\u4e00-\u9fff][^:：\n]{0,14}[:：].*\n?')
+def netease(artist,title,duration,video,text):
+    """Records in the shape LRCLIB uses, from NetEase Cloud Music. Only the song and artist name are sent."""
+    site='https://music.163.com/api/'
+    found=[]
+    data=fetch(site+'search/get?'+urlencode({'s':text,'type':1,'limit':10}),dict,1024*1024,'text/plain')
+    result=data.get('result')
+    for s in (result.get('songs') if isinstance(result,dict) else None) or []:
+        try:row=dict(id=-int(s['id']),trackName=str(s['name']),artistName=', '.join(str(a['name']) for a in s['artists']),duration=s['duration']/1000)
+        except (KeyError,TypeError,ValueError):continue
+        if len(found)>2 or not any(matches(artist,title,duration,[row],video,NEAR)):continue
+        if abs(row['duration']-duration)>NEAR:continue
+        part=fetch(site+'song/lyric?'+urlencode({'id':-row['id'],'lv':1,'kv':1,'tv':-1}),dict,1024*1024,'text/plain').get('lrc')
+        lyric=part.get('lyric') if isinstance(part,dict) else None
+        if isinstance(lyric,str):found.append(dict(row,syncedLyrics=CREDIT.sub('',lyric)))
+    return found
+
+NEAR=8 # Seconds. Such a version is still used when nothing fits better, with a note that it may be off.
+def questions(artist,title,text):
+    """LRCLIB searches from exact to free. It answers with 20 songs at most, so the wording matters."""
+    for name in credits(artist)[:3]:yield {'track_name':title,'artist_name':name}
+    parts=[q for q in (query(' '.join(p)) for p in pieces(GUEST.sub(' ',text))) if q]
+    seen=set()
+    for q in (query(text),' '.join(parts[:2]),' '.join(parts[-2:])):
+        if q and q not in seen and len(q)<120:
+            seen.add(q)
+            yield {'q':q}
+
+def lookup(artist,title,duration,target=None,video='',raw=''):
+    data=[]
+    cuts=segments(video,duration) if target else []
+    song=duration-sum(b-a for a,b in cuts or [])
+    text=raw or (artist+' - '+title if artist else title)
+    for ask in questions(artist,title,text):
+        data+=fetch('https://lrclib.net/api/search?'+urlencode(ask),list,4*1024*1024)
+        found=matches(artist,title,song,data,text)[0]
+        if found and found[0][0]<2:break
+    if target:
+        def pick(rows,slack=2):
+            # Without its spoken parts the video should be as long as the recording.
+            best=choose(artist,title,song,rows,text,slack)
+            if best:return best,cuts or []
+            return (choose(artist,title,duration,rows,text,slack) if cuts else None),[]
+        best,used=pick(data)
+        if not best:
+            try:data=data+netease(artist,title,song,text,query(text))
+            except (ValueError,OSError,HTTPException):pass # An extra. LRCLIB has already answered.
+            best,used=pick(data)
+            if not best:best,used=pick(data,NEAR)
+        if best:
+            lyric,delta,singer=best
+            head='[ar:%s]\n'%re.sub(r'[\[\]\n]',' ',singer)+('[near:%.0f]\n'%delta if delta>2 else '')
+            lyric=head+''.join('[cut:%.3f-%.3f]\n'%cut for cut in used)+lyric
+            if cuts is None:target=target.with_suffix('.unchecked.lrc')
+            target.parent.mkdir(exist_ok=True)
+            part=target.with_suffix('.new')
+            part.write_text(lyric,encoding='utf-8')
+            part.replace(target)
+            return 'Lyrics saved'
+    return availability(artist,title,song,data,text)
+
+class Catalog:
+    def __init__(self,folder=None):
+        self.folder=Path(folder) if folder else None
+        self.current=None
+        self.pending=None
+        self.result=None
+        self.cache={}
+        self.raw={}
+        self.retry=0
+
+    def target(self,key):
+        artist,title=canonical(key[0])[:80].strip(),canonical(key[1])[:80].strip()
+        if not self.folder or not title or not (artist or key[3]):return None
+        return self.folder/f'{artist}{" - "*bool(artist)}{title} [{key[2]}s]{" "*bool(key[3])}{key[3]}.lrc'
+
+    def saved(self,artist,title,d):
+        """Lyrics already downloaded for this video, without any network use."""
+        return self.find((artist,title,round(d['duration']),d.get('video','')))
+
+    def find(self,key):
+        path=self.target(key)
+        if not path or path.is_file():return path
+        # Saved while SponsorBlock did not answer: use it for a day, then look again.
+        path=path.with_suffix('.unchecked.lrc')
+        return path if path.is_file() and time.time()-path.stat().st_mtime<86400 else None
+
+    def background(self,key):
+        try:
+            result=lookup(*key[:3],self.target(key),key[3],self.raw.get(key,''))
+            self.result=(key,result,0)
+        except HTTPError as exc:
+            retry=exc.headers.get('Retry-After','')
+            self.result=(key,'LRCLIB  ·  Will try again soon',int(retry) if retry.isdecimal() and len(retry)<9 else 60)
+        except (ValueError,OSError,HTTPException):
+            self.result=(key,'LRCLIB  ·  Connection failed',45)
+
+    def status(self,artist,title,d,now):
+        key=(artist,title,round(d['duration']),d.get('video',''))
+        # A title without an artist is only looked up when it says that it is a song.
+        if not title or not 1<=key[2]<=3600 or not artist and not (key[3] and SONG.search(d.get('title',''))):
+            self.current=None
+            return 'No lyrics yet'
+        if self.result is not None:
+            done,message,delay=self.result
+            self.result=None
+            self.pending=None
+            if delay:self.retry=now+max(10,delay)
+            # A saved file speaks for itself. If it is deleted later, look it up again.
+            if not self.find(done):
+                self.cache[done]=(now+(max(delay,10) if delay else 21600),message)
+            if len(self.cache)>128:self.cache.pop(next(iter(self.cache)))
+        if key!=self.current:
+            self.current=key;self.raw={key:d.get('title','')}
+            self.ready=now+1.5
+        cached=self.cache.get(key)
+        if cached and cached[0]>now:return cached[1]
+        if now<self.retry:return 'LRCLIB  ·  Will try again soon'
+        if self.pending!=key and not d['running']:return 'No lyrics yet'
+        if now>=self.ready and self.pending is None:
+            self.pending=key
+            threading.Thread(target=self.background,args=(key,),daemon=True).start()
+        return 'LRCLIB  ·  Finding lyrics…'
+
