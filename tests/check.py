@@ -4,7 +4,7 @@ from pathlib import Path
 os.environ['NADI_DATA']=tempfile.mkdtemp(prefix='nadi-test-')
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'engine'))
 from unittest.mock import patch
-import engine,kinetic,media
+import catalog,engine,kinetic,media,setlist
 engine.Spectrum.start=lambda self:None
 LRC='[ar:Band]\n[00:10.00]One two three\n[00:14.00]Four five six\n[00:18.00]'
 def said(**k):
@@ -80,6 +80,72 @@ class Frames(unittest.TestCase):
         with patch.object(p.spectrum,'levels',lambda now:[90]*24):
             for i in range(60):f=p.frame(None,100+i*.05)
         self.assertEqual(f['row'][10],'AUDIO')
+
+class Compilation(unittest.TestCase):
+    TEXT='Enjoy!\n00:00 01. First Song - Band\n03:20 02. 99 Problems\n[00:06:40] - 03. Third - Singer\nMail: a@b.c'
+    def video(self,**k):return media.convert(said(**dict(dict(title='Best Rock Songs Playlist',artist='Some Channel',duration=800,pos=210),**k)))
+    def panel(self,rows):
+        p=panel(None);p.setlists.get=lambda d,now:rows
+        return p
+    ROWS=[[0,200,'Band - Song'],[200,400,'Other - Thing'],[400,800,'Third']]
+    def test_list(self):
+        self.assertEqual(setlist.listed(self.TEXT),[(0,'First Song - Band'),(200,'99 Problems'),(400,'Third - Singer')])
+        self.assertEqual(setlist.listed('1. 00:00:00 - Sesuci\n2. 00:03:58 - Nazam\n0:08:00 - 08:10 7 Rings'),[(0,'Sesuci'),(238,'Nazam'),(480,'7 Rings')])
+        self.assertEqual(setlist.listed('Out at 20:30 tonight\n0:00 One\n4:00\nTwo\n8:00 Three'),[(0,'One'),(240,'Two'),(480,'Three')])
+    def test_shape(self):
+        self.assertEqual(setlist.songs([(0,'A'),(200,'B'),(400,'C')],800),[[0,200,'A'],[200,400,'B'],[400,800,'C']])
+        for rows,n in (([(0,'A'),(200,'B')],400),([(0,'Intro'),(10,'Verse'),(30,'Chorus'),(50,'End')],700),([(500,'A'),(700,'B'),(900,'C')],1200)):self.assertEqual(setlist.songs(rows,n),[])
+        # A list that stops half way does not name what comes after it.
+        self.assertEqual(len(setlist.songs([(0,'A'),(200,'B'),(400,'C')],5000)),2)
+    def test_private(self):
+        s=setlist.Setlists(engine.DATA/'none')
+        self.assertTrue(s.wanted(self.video()))
+        for k in (dict(title='How I fixed my car'),dict(duration=300),dict(app='Spotify.exe'),dict(title='Best Rock Songs Live in Concert')):self.assertFalse(s.wanted(self.video(**k)),k)
+    def test_which(self):
+        row=lambda i,t,l,o:dict(videoRenderer=dict(videoId=i,title=dict(runs=[dict(text=t)]),lengthText=dict(simpleText=l),ownerText=dict(runs=[dict(text=o)])))
+        data=dict(x=[row('a'*11,'Best Songs','13:20','Other'),row('b'*11,'Best Songs','1:13:20','Me'),row('c'*11,'Best  songs','13:21','Me')])
+        self.assertEqual(setlist.which(data,'Best Songs','Me',800),'c'*11);self.assertEqual(setlist.which(data,'Best Songs','You',800),'')
+    def test_part(self):
+        p=self.panel(self.ROWS);f=p.frame(self.video(),100);r=f['row']
+        self.assertEqual((f['artist'],f['track'],f['duration'],f['place']),('Other','Thing',800,'2 / 3'))
+        self.assertTrue(r[8].startswith('3:30   /   13:20'),r[8]);self.assertAlmostEqual(r[9],210/800,2)
+        first=p.vid;self.assertEqual(p.frame(self.video(pos=11),101)['track'],'Song');self.assertNotEqual(p.vid,first)
+    def test_lyrics_and_offset(self):
+        p=panel();p.setlists.get=lambda d,now:[[0,100,'X - Y'],[100,300,'Band - Song'],[300,800,'Z']]
+        d=self.video(pos=111);self.assertEqual(p.frame(d,100)['row'][3],'One two three')
+        p.command('plus',d);self.assertEqual(p.frame(d,101)['row'][11],'+100 ms')
+        self.assertNotIn(d['video'],p.prefs)
+        self.assertEqual(p.frame(self.video(pos=11),102)['row'][11],'+0 ms')
+    def test_seek_is_whole(self):
+        p=self.panel(self.ROWS);got=[]
+        with patch.object(engine,'order',lambda **k:got.append(k)):p.command('seek 700',self.video())
+        self.assertEqual(got,[{'do':'seek','at':700}])
+    def test_waiting(self):
+        p=self.panel(None);asked=[];p.catalog.status=lambda *a:asked.append(a) or 'asked'
+        self.assertIn('Finding the songs',p.draw(self.video(),100)[4]);self.assertFalse(asked)
+        # The name of the whole video is no artist to ask about.
+        p.genres.get=lambda *a:self.fail(a);p.frame(self.video(title='Best Songs - Rock Playlist'),100.5)
+        p.setlists.get=lambda d,now:[];self.assertEqual(p.draw(self.video(),101)[4],'asked')
+    def test_next_is_early(self):
+        p=self.panel(self.ROWS);asked=[];p.catalog.status=lambda a,t,d,now:asked.append(t) or 'asked'
+        p.frame(self.video(pos=210),100);p.frame(self.video(pos=390),101);self.assertEqual(asked,['Thing','Third'])
+    def test_kept(self):
+        s=setlist.Setlists(engine.DATA/'Setlists');d=self.video();calls=[]
+        with patch.object(setlist,'lookup',lambda *a:calls.append(a) or self.ROWS):
+            self.assertIsNone(s.get(d,10));self.assertIsNone(s.get(d,12))
+            for i in range(100):
+                if s.busy is None:break
+                time.sleep(.01)
+            self.assertEqual(s.get(d,13),self.ROWS)
+        self.assertEqual(calls,[('Best Rock Songs Playlist','Some Channel',800)])
+        self.assertEqual(setlist.Setlists(engine.DATA/'Setlists').get(d,1),self.ROWS)
+    def test_performer(self):
+        row=lambda a,l=200,text='one two three four',t='Home':dict(artistName=a,trackName=t,duration=l,syncedLyrics='[00:01.00]'+text)
+        who=lambda rows,hint='':catalog.performer('Home',200,rows,hint)
+        self.assertEqual(who([row('A'),row('A'),row('B')]),'A')
+        self.assertEqual(who([row('A'),row('B',text='five six seven eight')]),'')
+        self.assertEqual(who([row('A'),row('A'),row('B',text='five six seven eight')],'Best Songs of B Full Album'),'B')
+        self.assertEqual(who([row('A',l=230),row('A',t='Homes')]),'')
 
 class Fonts(unittest.TestCase):
     def test_other_pc(self):

@@ -1,6 +1,6 @@
 """The brain of the Nadi app. The window (Nadi.exe) starts it, writes what Windows plays to its input as JSON lines,
 and reads orders for the player from its output. The page gets its frames from a small server on this PC."""
-import bisect,json,os,re,sys,threading,time,traceback
+import base64,bisect,hashlib,json,os,re,sys,threading,time,traceback
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from lyrics import Lyrics,decode
@@ -11,6 +11,7 @@ from kinetic import LEAD,MOVES,STYLES,Styles,pack
 from director import Director,Loudness,Melody,Switches
 from genre import Genres,Mood
 from media import convert
+from setlist import Setlists
 
 ROOT=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))
 WEB=ROOT/'web' if getattr(sys,'frozen',False) else ROOT.parent/'web'
@@ -160,7 +161,7 @@ SOUND=40 # Level of the loudest band that counts as sound from the PC.
 SHORTEST=45 # Seconds. Ads and clips below this are not looked up.
 class Panel:
     def __init__(self):
-        self.library=Library();self.catalog=Catalog(DATA/'Lyrics')
+        self.library=Library();self.catalog=Catalog(DATA/'Lyrics');self.setlists=Setlists(DATA/'Setlists')
         self.spectrum=Spectrum();self.beat=Beat()
         self.busy=self.heard=self.since=0;self.sounding=0;self.plays=0;self.pcmood=Mood()
         self.styles=Styles();self.genres=Genres(DATA/'genres.json');self.mood=Mood()
@@ -174,6 +175,25 @@ class Panel:
         except (OSError,ValueError):self.prefs={}
         if not isinstance(self.prefs,dict):self.prefs={}
         self.styles.pick(self.prefs.get('style',0))
+    def songs(self,d,now):
+        """The songs in this video: a list, [] for one song, None while they are looked up."""
+        return self.setlists.get(d,now) if self.prefs.get('catalog',True) else []
+    def part(self,d,now):
+        """The song that plays now, when the video holds many. It then counts as a song of its own."""
+        rows=self.songs(d,now)
+        if not rows:return d
+        at=positions(d,time.time())
+        i=bisect.bisect_right([r[0] for r in rows],at)-1
+        return self.piece(d,rows,i) if i>=0 and at<=rows[i][1] else d
+    def piece(self,d,rows,i):
+        start,end,name=rows[i]
+        key=base64.urlsafe_b64encode(hashlib.sha256(('%s %s'%(d['video'],start)).encode()).digest())[:11].decode()
+        return dict(d,video=key,title=name,pos=d['pos']-start,duration=end-start,whole=d,start=start,place=i,count=len(rows))
+    def upcoming(self,d,now):
+        """The next song in this video when it is close, so that its lyrics are there from the first word."""
+        if not d.get('whole') or not d['running'] or d['duration']-positions(d,time.time())>25 or d['place']+1>=d['count']:return None
+        n=self.piece(d['whole'],self.songs(d['whole'],now),d['place']+1)
+        return None if self.catalog.saved(*song(n['title']),n) else n
     def message(self,text):
         self.tip=text;self.until=time.monotonic()+2.6
     def known(self,name):return bool(self.genres.known.get(name))
@@ -205,6 +225,7 @@ class Panel:
             self.message('Online lyrics on' if self.prefs['catalog'] else 'Online lyrics off')
         elif cmd in ('plus','minus','reset'):
             if not d:return self.message('Play a song first')
+            d=self.part(d,time.monotonic())
             step=1 if cmd=='plus' else -1;key=d['video']
             if self.lyrics.plain:self.page=0 if cmd=='reset' else max(0,min(self.page+step,len(self.lyrics.plain)-1))
             else:self.prefs[key]=0 if cmd=='reset' else max(-60000,min(60000,self.prefs.get(key,0)+100*step))
@@ -264,7 +285,7 @@ class Panel:
         quiet=now>=self.until;step=min(.2,max(0,now-self.drawn))
         caption=self.tip if not quiet else row[4] if not d or row[10]=='VIDEO' else ''
         artist,track=self.billed(d) if d else ('','')
-        tags=self.genres.get(artist,now) if self.prefs.get('catalog',True) and d and (not d['duration'] or d['duration']>=SHORTEST) else {}
+        tags=self.genres.get(artist,now) if self.prefs.get('catalog',True) and d and (not d['duration'] or d['duration']>=SHORTEST) and (d.get('whole') or not self.setlists.wanted(d)) else {}
         label='your choice' if self.styles.fixed else next(iter(tags or {}),'')
         if playing:self.mood.hear(row[14:38]);self.loudness.hear(row[14:38],step)
         # Without lyrics the title only opens the song. Then the stage belongs to the visualizer.
@@ -321,28 +342,35 @@ class Panel:
             self.version=version;self.page=0
             if self.lyrics.near:self.tip='Other version of this song  ·  Adjust with − and + if needed';self.until=now+7
         pos=positions(d,time.time());duration=d['duration'];delay=self.prefs.get(key,0)
+        look=self.prefs.get('catalog',True) and duration>=SHORTEST
+        coming=look and self.upcoming(d,now)
+        early=self.catalog.status(*song(coming['title']),coming,now) if coming and coming['duration']>=SHORTEST else ''
         if self.lyrics.cues or self.lyrics.plain:
             at=self.song_time(pos,d)
             row=list(self.lyrics.frame(None if at is None else at+LEAD,self.page))
             if not row[1]:row[1]='·   ·   ·'
         else:
             artist,track=song(d['title'])
-            look=self.prefs.get('catalog',True) and duration>=SHORTEST
-            row=[artist,track or d['app'],self.catalog.status(artist,track,d,now) if look else 'No lyrics',0,0,min(1,(now-self.switched)/.45),'VIDEO']
+            if look and self.songs(d.get('whole') or d,now) is None:notice='Finding the songs in this video…' if d['running'] else 'No lyrics yet'
+            else:notice=early or (self.catalog.status(artist,track,d,now) if look else 'No lyrics')
+            row=[artist,track or d['app'],notice,0,0,min(1,(now-self.switched)/.45),'VIDEO']
         if not d['running']:bands=[]
         self.beat.hear(bands,'PC',now)
         if any(bands):self.spec=now+1.35
+        # The time bar is that of the whole video.
+        if d.get('whole'):pos+=d['start'];duration=d['whole']['duration']
         return [d['app'],d['title'],*row[:6],clock(pos)+'   /   '+(clock(duration) if duration else 'LIVE'),
             pos/duration if duration else 0,row[6],'Line' if self.lyrics.plain else '%+d ms'%delay,
             'PC' if self.spec>now else 'NO AUDIO',motion,*(bands or [0]*24)]
     def frame(self,d,now):
         """Everything the page needs."""
+        d=self.part(d,now) if d else None
         row=self.draw(d,now)
         row+=self.scene(d,now,row)
         row+=[self.beat.n,self.beat.strength,self.prefs.get('move','auto'),self.move,self.chorus(d),round(self.melody.note,2),round(self.melody.swell,2),
             int(self.on('visual')),self.mode('animate'),self.mode('visual')]
         artist,track=self.billed(d) if d else ('','')
-        return dict(row=row,artist=artist,track=track,paused=not (d and d['running']) and not self.sounding,duration=d['duration'] if d else 0,
+        return dict(row=row,place='%d / %d'%(d['place']+1,d['count']) if d and d.get('whole') else '',artist=artist,track=track,paused=not (d and d['running']) and not self.sounding,duration=(d.get('whole') or d)['duration'] if d else 0,
             seek=bool(d and d['seek']),online=self.prefs.get('catalog',True),fixed=self.styles.style+1 if self.styles.fixed else 0)
 
 class Inbox:

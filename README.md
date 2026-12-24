@@ -14,6 +14,10 @@ Lyrics that move with your music, on Windows. Nadi follows whatever plays on the
 
 There are 20 styles and 18 ways for the words to move. *Auto* picks what suits the song. Keys: `Space` play or pause, `S` style, `V` visualizer, `A` animation, `F` cinema, arrows jump 5 seconds.
 
+## One video, many songs
+
+For a compilation or a full album on YouTube, Nadi reads the song list in the description of the video and treats every song as its own: title, lyrics, style and the − and + shift. This needs a list with times, such as `05:39 Song - Artist`. Without one, Nadi shows the visualizer.
+
 ## Install
 
 Download `NadiSetup.exe` from the [latest release](https://github.com/hafieyz96/nadi/releases/latest) and run it. It installs for you only, without administrator rights. It is not signed, so Windows can show "Windows protected your PC": choose *More info*, then *Run anyway*. Remove it in Settings > Apps.
@@ -24,7 +28,7 @@ Nadi draws its own window with WebView2, a Windows component that is part of Win
 
 ## What it sends
 
-The artist and title of the song go to [LRCLIB](https://lrclib.net), and to NetEase Cloud Music when LRCLIB has no timed lyrics. The artist goes to [MusicBrainz](https://musicbrainz.org) to choose a style. Turn this off with *Find lyrics online*. Nadi listens to how loud the PC is in 24 ranges of notes, and saves no sound.
+The artist and title of the song go to [LRCLIB](https://lrclib.net), and to NetEase Cloud Music when LRCLIB has no timed lyrics. The artist goes to [MusicBrainz](https://musicbrainz.org) to choose a style. For a video of ten minutes or more whose title speaks of music, the title and channel go to YouTube to find its song list, and the names in that list are looked up like any other song. Turn this off with *Find lyrics online*. Nadi listens to how loud the PC is in 24 ranges of notes, and saves no sound.
 
 Browser videos whose title has no artist are looked up only when something says that they are music.
 

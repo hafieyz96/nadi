@@ -223,12 +223,42 @@ def questions(artist,title,text):
             seen.add(q)
             yield {'q':q}
 
-def lookup(artist,title,duration,target=None,video='',raw=''):
+def performer(title,duration,records,hint=''):
+    """Who sings this song, when a list of songs names only the title. '' when that is not sure."""
+    found={}
+    for row in records:
+        if not isinstance(row,dict) or not all(isinstance(row.get(k),str) for k in ('artistName','trackName')):continue
+        if type(row.get('duration')) not in (int,float) or abs(row['duration']-duration)>2:continue
+        if canonical(bare(row['trackName']))!=canonical(bare(title)):continue
+        text=timed(row)
+        if text:found.setdefault(canonical(row['artistName']),[]).append((abs(row['duration']-duration),row['artistName'],text))
+    if not found:return ''
+    around=words(hint)
+    named=[k for k in found if any(within(p,around) for p in map(person,credits(found[k][0][1])) if p)]
+    best=max(named or found,key=lambda k:(len(found[k]),-min(r[0] for r in found[k])))
+    if not named:
+        # Covers have the same words. Other words mean another song with the same name.
+        said=lambda k:{w for c in Lyrics(found[k][0][2]).cues for w in canonical(c.text).split()}
+        mine=said(best)
+        if any(len(mine&said(k))<.5*min(len(mine),len(said(k))) for k in found if k!=best):return ''
+    return found[best][0][1]
+
+def lookup(artist,title,duration,target=None,video='',raw='',hint=None):
+    """hint is the name of the video when the song is one of many in it."""
     data=[]
+    if hint is not None and not artist:
+        data=fetch('https://lrclib.net/api/search?'+urlencode({'q':title[:120]}),list,4*1024*1024)
+        artist=performer(title,duration,data,hint)
+        if not artist:return 'LRCLIB  ·  No matching version'
+        raw=artist+' - '+title
     cuts=segments(video,duration) if target else []
     song=duration-sum(b-a for a,b in cuts or [])
     text=raw or (artist+' - '+title if artist else title)
-    for ask in questions(artist,title,text):
+    asks=list(questions(artist,title,text))
+    # Lists write both Artist - Song and Song - Artist, so a search that does not say which is which goes first.
+    if hint is not None:asks.sort(key=lambda a:'q' not in a)
+    for ask in asks:
+        if any(k<2 for k,_,_ in matches(artist,title,song,data,text)[0]):break
         data+=fetch('https://lrclib.net/api/search?'+urlencode(ask),list,4*1024*1024)
         found=matches(artist,title,song,data,text)[0]
         if found and found[0][0]<2:break
@@ -263,7 +293,7 @@ class Catalog:
         self.pending=None
         self.result=None
         self.cache={}
-        self.raw={}
+        self.raw={} # What the player calls it, and the video it is a part of.
         self.retry=0
 
     def target(self,key):
@@ -284,7 +314,7 @@ class Catalog:
 
     def background(self,key):
         try:
-            result=lookup(*key[:3],self.target(key),key[3],self.raw.get(key,''))
+            result=lookup(*key[:3],self.target(key),key[3],*self.raw.get(key,('',None)))
             self.result=(key,result,0)
         except HTTPError as exc:
             retry=exc.headers.get('Retry-After','')
@@ -295,7 +325,7 @@ class Catalog:
     def status(self,artist,title,d,now):
         key=(artist,title,round(d['duration']),d.get('video',''))
         # A title without an artist is only looked up when it says that it is a song.
-        if not title or not 1<=key[2]<=3600 or not artist and not (key[3] and SONG.search(d.get('title',''))):
+        if not title or not 1<=key[2]<=3600 or not artist and not (key[3] and (d.get('whole') or SONG.search(d.get('title','')))):
             self.current=None
             return 'No lyrics yet'
         if self.result is not None:
@@ -308,7 +338,7 @@ class Catalog:
                 self.cache[done]=(now+(max(delay,10) if delay else 21600),message)
             if len(self.cache)>128:self.cache.pop(next(iter(self.cache)))
         if key!=self.current:
-            self.current=key;self.raw={key:d.get('title','')}
+            self.current=key;self.raw={key:(d.get('title',''),d['whole']['name'] if d.get('whole') else None)}
             self.ready=now+1.5
         cached=self.cache.get(key)
         if cached and cached[0]>now:return cached[1]

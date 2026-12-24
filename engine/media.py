@@ -43,6 +43,6 @@ def convert(m,known=lambda name:False):
     if not title:return None
     duration=number(m.get('duration'),86400)
     key=base64.urlsafe_b64encode(hashlib.sha256(title.casefold().encode()).digest())[:11].decode()
-    return dict(video=key,title=title,app=browser.removeprefix('Microsoft ').removeprefix('Google ').removeprefix('Mozilla ') or app_name(app),ad=False,running=bool(m.get('playing')),paused=not m.get('playing'),
+    return dict(video=key,title=title,name=re.sub(r'\s+-\s+YouTube(?: Music)?$','',flat(m.get('title'))),channel=flat(m.get('artist')),web=bool(browser or BROWSER.search(app)),app=browser.removeprefix('Microsoft ').removeprefix('Google ').removeprefix('Mozilla ') or app_name(app),ad=False,running=bool(m.get('playing')),paused=not m.get('playing'),
         pos=min(number(m.get('pos')),duration or 1e9),duration=duration,rate=min(16,number(m.get('rate'))) or 1.,stamp=number(m.get('stamp')),
         seek=bool(m.get('seek')) and duration>0)
