@@ -1,6 +1,6 @@
 # Nadi
 
-Lyrics that move with your music, on Windows. Nadi follows whatever plays on the PC (YouTube in any browser, Spotify and other players), finds timed lyrics and turns them into a lyric video. No browser extension is needed.
+Lyrics that move with your music, on Windows. Nadi follows whatever plays on the PC (YouTube in a browser, or any player that reports to Windows), finds timed lyrics and turns them into a lyric video. No browser extension is needed.
 
 ![Widget](docs/widget.png)
 
@@ -33,7 +33,7 @@ Right-click the icon near the clock, choose *Folder for my own lyrics*, and put 
 ## Limits
 
 - Windows does not tell which video plays, so a spoken intro or an ad inside a music video is not skipped. Use − and + to shift the lyrics.
-- A player must tell Windows the length and position of the song. Browsers and Spotify do.
+- A player must tell Windows the length and position of the song. Browsers such as Edge do.
 
 ## Build
 
