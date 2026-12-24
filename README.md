@@ -16,7 +16,7 @@ There are 20 styles and 18 ways for the words to move. *Auto* picks what suits t
 
 ## Install
 
-Run `NadiSetup.exe`. It installs for you only, without administrator rights. It is not signed, so Windows can show "Windows protected your PC": choose *More info*, then *Run anyway*. Remove it in Settings > Apps.
+Download `NadiSetup.exe` from the [latest release](https://github.com/hafieyz96/nadi/releases/latest) and run it. It installs for you only, without administrator rights. It is not signed, so Windows can show "Windows protected your PC": choose *More info*, then *Run anyway*. Remove it in Settings > Apps.
 
 It needs 64-bit Windows with Microsoft Edge WebView2, which is part of Windows 11. It was made and tested on Windows 11.
 
@@ -55,3 +55,7 @@ Expand-Archive build\wv2.zip build\nuget\wv2
 | `host/Spectrum.cs` | Listens to the sound of the PC for the visualizer |
 | `engine/` | Finds lyrics, times the words, chooses style and motion |
 | `web/app.html` | Draws everything |
+
+## Licence
+
+[MIT](LICENSE). The installer also holds Python, Pillow, PyYAML, the PyInstaller loader and the WebView2 SDK; their licences are in its `licenses` folder. Lyrics belong to their owners and are not part of this project.

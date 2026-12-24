@@ -21,6 +21,16 @@ if($HostOnly){return}
 & build\venv\Scripts\pyinstaller.exe --noconfirm --clean --log-level ERROR --console --name engine --distpath $out --workpath build\work --specpath build `
   --add-data "$PSScriptRoot\web;web" --add-data "$PSScriptRoot\engine\Styles.txt;." --paths engine --exclude-module tkinter --exclude-module numpy engine\engine.py
 if($LASTEXITCODE){throw 'The engine was not built'}
+# The licences of everything inside.
+New-Item -ItemType Directory -Force "$out\licenses" | Out-Null
+$site='build\venv\Lib\site-packages'
+Move-Item -Force "$out\WebView2-LICENSE.txt" "$out\licenses\WebView2.txt"
+Copy-Item LICENSE "$out\licenses\Nadi.txt"
+Copy-Item (Resolve-Path "$site\pillow-*.dist-info\licenses\LICENSE") "$out\licenses\Pillow.txt"
+Copy-Item (Resolve-Path "$site\pyyaml-*.dist-info\licenses\LICENSE") "$out\licenses\PyYAML.txt"
+Copy-Item (Resolve-Path "$site\pyinstaller-*.dist-info\licenses\COPYING.txt") "$out\licenses\PyInstaller.txt"
+$base=& build\venv\Scripts\python.exe -c "import sys;print(sys.base_prefix)"
+Copy-Item "$base\LICENSE.txt" "$out\licenses\Python.txt"
 # One file for other PCs: the setup program with everything inside.
 $zip='build\app.zip'
 if(Test-Path $zip){Remove-Item $zip}
