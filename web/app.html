@@ -92,7 +92,7 @@ events.onmessage=e=>{
   const m=JSON.parse(e.data);
   const r=m.row,k=r.slice(38),n=k[7],words=[];
   for(let i=0;i<n;i++){const j=8+i*8;words.push({t:k[j],x:k[j+1],y:k[j+2],pt:k[j+3],at:k[j+4],row:k[j+5],sing:k[j+6],till:k[j+7]})}
-  take({style:k[0],name:k[1],pos:k[2],rate:k[3],end:k[4],caption:k[5],kind:k[6],words,mode:r[10],status:r[0],title:r[1],clock:r[8],along:r[9],bands:r.slice(14,38),motion:!!r[13],beat:k[8+n*8],strength:k[9+n*8],move:k[10+n*8],play:k[11+n*8],chorus:k[12+n*8],note:k[13+n*8],swell:k[14+n*8],visual:!!k[15+n*8],animate:k[16+n*8],viz:k[17+n*8],impact:k[18+n*8],kicks:k[19+n*8],kickPower:k[20+n*8],snares:k[21+n*8],snarePower:k[22+n*8],drops:k[23+n*8],up:k[24+n*8],down:k[25+n*8],knobs:k[26+n*8],along:r[9],delay:r[11],title:m.track||r[1],artist:m.artist,paused:m.paused,duration:m.duration,seek:m.seek,online:m.online,fixed:m.fixed});
+  take({style:k[0],name:k[1],pos:k[2],rate:k[3],end:k[4],caption:k[5],kind:k[6],words,mode:r[10],status:r[0],title:r[1],clock:r[8],along:r[9],bands:r.slice(14,38),motion:!!r[13],beat:k[8+n*8],strength:k[9+n*8],move:k[10+n*8],play:k[11+n*8],chorus:k[12+n*8],note:k[13+n*8],swell:k[14+n*8],visual:!!k[15+n*8],animate:k[16+n*8],viz:k[17+n*8],impact:k[18+n*8],kicks:k[19+n*8],kickPower:k[20+n*8],snares:k[21+n*8],snarePower:k[22+n*8],drops:k[23+n*8],up:k[24+n*8],down:k[25+n*8],knobs:k[26+n*8],along:r[9],delay:r[11],title:m.track||r[1],artist:m.artist,place:m.place,paused:m.paused,duration:m.duration,seek:m.seek,online:m.online,fixed:m.fixed});
 };
 function take(next){
   const key=next.mode+'|'+words_(next);
@@ -577,7 +577,7 @@ function controls(now,L,lost,dt){
   $('dock').classList.toggle('off',idle);$('hide').classList.toggle('off',idle);$('hello').classList.toggle('off',!ready||lost);
   const note=lost?'Nadi is starting…':card||ready?'':st.caption;
   $('head').classList.toggle('off',view==='desktop'?!(card||note):idle&&!card&&!note);
-  write('title',view==='desktop'&&!card?'':st.title);write('artist',view==='desktop'&&!card?'':st.artist||'');write('note',note);
+  write('title',view==='desktop'&&!card?'':st.title);write('artist',view==='desktop'&&!card?'':[st.artist,st.place].filter(Boolean).join('  ·  '));write('note',note);
   write($('pick').lastChild,(st.fixed?'':'Auto  ·  ')+(LOOK[st.style]?.name||''));write($('move').lastChild,name_(st.move));if(listing==='knobs')turned();else if(listing&&now-marked>600)mark(chosen(),false);
   write($('tune').lastChild,/:0(;|$)/.test(st.knobs||'')?'Yours':'Auto');
   const MODE={auto:'Auto',on:'On',off:'Off'};
