@@ -1,6 +1,6 @@
 # Nadi
 
-Lyrics that move with your music, on Windows. Nadi follows whatever plays on the PC (YouTube in a browser, or any player that reports to Windows), finds timed lyrics and turns them into a lyric video. No browser extension is needed.
+Lyrics that move with your music, on Windows. Nadi follows whatever plays on the PC, in any browser or in a music app that reports to Windows, finds timed lyrics and turns them into a lyric video. No browser extension is needed.
 
 ![Widget](docs/widget.png)
 
@@ -18,7 +18,9 @@ There are 20 styles and 18 ways for the words to move. *Auto* picks what suits t
 
 Download `NadiSetup.exe` from the [latest release](https://github.com/hafieyz96/nadi/releases/latest) and run it. It installs for you only, without administrator rights. It is not signed, so Windows can show "Windows protected your PC": choose *More info*, then *Run anyway*. Remove it in Settings > Apps.
 
-It needs 64-bit Windows with Microsoft Edge WebView2, which is part of Windows 11. It was made and tested on Windows 11.
+It works with any browser. It was tested with Chrome and Edge on 64-bit Windows 11.
+
+Nadi draws its own window with WebView2, a Windows component that is part of Windows 11 and of most Windows 10 PCs. You do not need to use Edge.
 
 ## What it sends
 
@@ -33,7 +35,7 @@ Right-click the icon near the clock, choose *Folder for my own lyrics*, and put 
 ## Limits
 
 - Windows does not tell which video plays, so a spoken intro or an ad inside a music video is not skipped. Use − and + to shift the lyrics.
-- A player must tell Windows the length and position of the song. Browsers such as Edge do.
+- A player must tell Windows the length and position of the song. Chrome and Edge do. Firefox and other browsers have the same feature, but they were not tested with Nadi.
 
 ## Build
 

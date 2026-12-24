@@ -9,7 +9,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 [assembly: AssemblyTitle("Nadi Setup")]
 [assembly: AssemblyProduct("Nadi")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
 class Setup {
     const string VIEW=@"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
     static bool HasWebView() {
@@ -52,7 +52,7 @@ class Setup {
             Shortcut(Environment.GetFolderPath(Environment.SpecialFolder.Programs),exe);
             Shortcut(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),exe);
             using(var k=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Nadi")){
-                k.SetValue("DisplayName","Nadi");k.SetValue("DisplayVersion","1.0.0");k.SetValue("DisplayIcon",exe);k.SetValue("InstallLocation",to);
+                k.SetValue("DisplayName","Nadi");k.SetValue("DisplayVersion","1.0.1");k.SetValue("DisplayIcon",exe);k.SetValue("InstallLocation",to);
                 k.SetValue("UninstallString","\""+exe+"\" --uninstall");k.SetValue("NoModify",1);k.SetValue("NoRepair",1);
             }
             if(!HasWebView())MessageBox.Show("Nadi is installed, but this PC has no Microsoft Edge WebView2 yet.\n\nInstall the \"Evergreen Bootstrapper\" from developer.microsoft.com/microsoft-edge/webview2, then start Nadi.","Nadi");

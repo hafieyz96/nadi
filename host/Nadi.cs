@@ -18,7 +18,7 @@ using Microsoft.Win32;
 using Windows.Media.Control;
 [assembly: System.Reflection.AssemblyTitle("Nadi")]
 [assembly: System.Reflection.AssemblyProduct("Nadi")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.0.1.0")]
 
 static class Win {
     [StructLayout(LayoutKind.Sequential)] public struct Blur { public int flags; public bool on; public IntPtr region; public bool max; }
@@ -39,6 +39,48 @@ static class Win {
     [DllImport("user32")] public static extern int GetDpiForWindow(IntPtr h);
     [DllImport("user32")] public static extern bool ReleaseCapture();
     [DllImport("user32")] public static extern IntPtr SendMessage(IntPtr h,int m,IntPtr w,IntPtr l);
+}
+
+// Every browser on this PC, as Windows itself lists them: no browser has to be known by name.
+static class Browsers {
+    static Dictionary<string,string> names=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+    static DateTime read;static string last;
+    static void Look() {
+        var found=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var root in new[]{Registry.LocalMachine,Registry.CurrentUser})try{
+            using(var all=root.OpenSubKey(@"SOFTWARE\RegisteredApplications")){
+                if(all==null)continue;
+                foreach(var name in all.GetValueNames())try{
+                    using(var web=root.OpenSubKey(all.GetValue(name)+@"\URLAssociations")){
+                        var kind=web==null?null:web.GetValue("http") as string;
+                        if(string.IsNullOrEmpty(kind))continue;
+                        // "Firefox-308046B0AF4A39CB" is the name of one installation.
+                        var shown=System.Text.RegularExpressions.Regex.Replace(name,"-[0-9A-Fa-f]{16}$","");
+                        using(var app=Registry.ClassesRoot.OpenSubKey(kind+@"\Application")){
+                            var id=app==null?null:app.GetValue("AppUserModelId") as string;
+                            if(!string.IsNullOrEmpty(id))found[id]=shown;
+                        }
+                        using(var open=Registry.ClassesRoot.OpenSubKey(kind+@"\shell\open\command")){
+                            var line=open==null?null:open.GetValue(null) as string;
+                            var exe=System.Text.RegularExpressions.Regex.Match(line??"",@"([^\\/""]+\.exe)",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                            if(exe.Success)found[exe.Value]=shown;
+                        }
+                    }
+                }catch(Exception){}
+            }
+        }catch(Exception){}
+        names=found;read=DateTime.UtcNow;
+    }
+    // The name of the browser, or "" for any other app. A browser adds its profile to its id: "Chrome.UserData.Profile1".
+    public static string Name(string app) {
+        if(string.IsNullOrEmpty(app))return "";
+        // A browser that was installed while Nadi runs is seen when it starts to play.
+        if(app!=last&&(DateTime.UtcNow-read).TotalSeconds>5)Look();
+        last=app;
+        string name;
+        if(names.TryGetValue(app,out name)||names.TryGetValue(app.Substring(app.LastIndexOfAny(new[]{'\\','/'})+1),out name))return name;
+        return names.Where(n=>app.StartsWith(n.Key+".",StringComparison.OrdinalIgnoreCase)).Select(n=>n.Value).FirstOrDefault()??"";
+    }
 }
 
 // What Windows plays, from any browser or music app that tells Windows about it.
@@ -89,7 +131,7 @@ class Media {
         }
         if(playing&&known.Year>2000)at+=Math.Max(0,(now-known).TotalSeconds)*rate;
         if(length>0)at=Math.Min(at,length);
-        return new Dictionary<string,object>{{"app",s.SourceAppUserModelId},{"title",what.Title},{"artist",what.Artist},{"album",what.AlbumTitle},
+        return new Dictionary<string,object>{{"app",s.SourceAppUserModelId},{"browser",Browsers.Name(s.SourceAppUserModelId)},{"title",what.Title},{"artist",what.Artist},{"album",what.AlbumTitle},
             {"playing",playing},{"rate",rate},{"pos",Math.Max(0,at)},{"duration",Math.Max(0,length)},{"seek",info.Controls.IsPlaybackPositionEnabled},
             {"stamp",(now-new DateTimeOffset(1970,1,1,0,0,0,TimeSpan.Zero)).TotalMilliseconds}};
     }

@@ -2,7 +2,8 @@
 import base64, hashlib, re, unicodedata
 from catalog import SONG, canonical
 
-BROWSER=re.compile(r'(?i)edge|chrom|firefox|brave|opera|vivaldi|308046B0AF4A39CB')
+# The window names the browsers that Windows lists. These are the ones from the Store and portable copies, which are not on that list.
+BROWSER=re.compile(r'(?i)edge|chrom|firefox|mozilla|brave|opera|vivaldi|thebrowsercompany|librewolf|waterfox|floorp|thorium|duckduckgo|yandex|maxthon|palemoon|seamonkey|browser|308046B0AF4A39CB')
 NAMES=(('msedge','Edge'),('edge','Edge'),('chrome','Chrome'),('firefox','Firefox'),('308046b0af4a39cb','Firefox'),('spotify','Spotify'),
     ('applemusic','Apple Music'),('itunes','iTunes'),('zunemusic','Media Player'),('brave','Brave'),('opera','Opera'),('vivaldi','Vivaldi'),('vlc','VLC'),('tidal','TIDAL'))
 # "- Remastered 2011" and the like name the same recording.
@@ -16,12 +17,12 @@ def app_name(app):
 def flat(text,size=200):
     return ' '.join(''.join(c for c in str(text or '') if unicodedata.category(c) not in ('Cf','Cc')).split())[:size]
 
-def heading(app,title,artist,album,known=lambda name:False):
+def heading(app,title,artist,album,known=lambda name:False,browser=False):
     """'Artist - Song'. The name of a channel is only an artist when something says so:
     the titles of other videos are then never sent to a lyrics service."""
     title,artist=flat(title),flat(artist)
     if not title:return ''
-    browser=bool(BROWSER.search(app))
+    browser=browser or bool(BROWSER.search(app))
     if artist and (album or not browser):
         title=EDITION.sub('',title)
         # A dash separates artist and song later, so the song must not have one of its own.
@@ -37,11 +38,11 @@ def number(value,top=1e14):
 def convert(m,known=lambda name:False):
     """A message of the window, or None when nothing is open. The key stands for the song, so that its settings come back."""
     if not isinstance(m,dict):return None
-    app=flat(m.get('app'),200)
-    title=heading(app,m.get('title'),m.get('artist'),m.get('album'),known)
+    app,browser=flat(m.get('app'),200),flat(m.get('browser'),40)
+    title=heading(app,m.get('title'),m.get('artist'),m.get('album'),known,bool(browser))
     if not title:return None
     duration=number(m.get('duration'),86400)
     key=base64.urlsafe_b64encode(hashlib.sha256(title.casefold().encode()).digest())[:11].decode()
-    return dict(video=key,title=title,app=app_name(app),ad=False,running=bool(m.get('playing')),paused=not m.get('playing'),
+    return dict(video=key,title=title,app=browser.removeprefix('Microsoft ').removeprefix('Google ').removeprefix('Mozilla ') or app_name(app),ad=False,running=bool(m.get('playing')),paused=not m.get('playing'),
         pos=min(number(m.get('pos')),duration or 1e9),duration=duration,rate=min(16,number(m.get('rate'))) or 1.,stamp=number(m.get('stamp')),
         seek=bool(m.get('seek')) and duration>0)

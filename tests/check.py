@@ -28,6 +28,13 @@ class Media(unittest.TestCase):
         # A plain video keeps the name of its channel to itself, unless the artist is known.
         self.assertEqual(h('Chrome','How I fixed my car','Some Person',''),'How I fixed my car')
         self.assertEqual(h('Chrome','Famous Last Words','My Chemical Romance','',lambda n:n=='my chemical romance'),'My Chemical Romance - Famous Last Words')
+    def test_any_browser(self):
+        # Windows says that this unknown app is a browser: the channel stays private and the name is shown.
+        m=said(app='Zen.7F3A',browser='Zen Browser',title='How I fixed my car',artist='Some Person')
+        self.assertEqual([media.convert(m)[k] for k in ('title','app')],['How I fixed my car','Zen Browser'])
+        self.assertEqual(media.convert(said(app='Chrome',browser='Google Chrome'))['app'],'Chrome')
+        self.assertEqual(media.convert(said(app='Spotify.exe',browser=''))['app'],'Spotify')
+        self.assertIsNotNone(media.convert(said(browser=5)))
     def test_split(self):
         for app,title,artist,want in (('Spotify.exe','Bohemian Rhapsody - Live at Wembley','Queen',('Queen','Bohemian Rhapsody (Live at Wembley)')),):
             self.assertEqual(engine.song(media.heading(app,title,artist,'x')),want)
