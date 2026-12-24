@@ -1,4 +1,4 @@
-// Windows process loopback -> 24 spectrum values.
+// Windows process loopback -> 24 spectrum values, and how loud the middle of the stereo picture is where voices are.
 // Spectrum.exe <edge> <helper> hears Edge. Spectrum.exe all <helper> hears the whole PC. No file output or audio renderer.
 using System;
 using System.Diagnostics;
@@ -85,7 +85,7 @@ class Spectrum {
         } finally {Marshal.FreeCoTaskMem(parameters.data);}
     }
     const int N=2048;
-    readonly double[] samples=new double[N], real=new double[N], imag=new double[N], window=new double[N];
+    readonly double[] left=new double[N], right=new double[N], real=new double[N], imag=new double[N], window=new double[N];
     readonly int[] bands=new int[24];
     int write;
     short[] buffer=new short[N*4];
@@ -104,7 +104,8 @@ class Spectrum {
                 if(buffer.Length<frames*2)buffer=new short[frames*2];
                 if(!silent)Marshal.Copy(data,buffer,0,(int)frames*2);
                 for(int i=0;i<frames;i++){
-                    samples[write]=silent?0:(buffer[i*2]+buffer[i*2+1])/65536.0;
+                    left[write]=silent?0:buffer[i*2]/32768.0;
+                    right[write]=silent?0:buffer[i*2+1]/32768.0;
                     write=(write+1)&(N-1);
                 }
             } finally {capture.ReleaseBuffer(frames);}
@@ -112,8 +113,9 @@ class Spectrum {
     }
     void Report(){
         for(int i=0,j=0;i<N;i++){
-            real[j]=samples[(write+i)&(N-1)]*window[i];
-            imag[j]=0;
+            // Two real signals in one transform. They are taken apart below.
+            real[j]=left[(write+i)&(N-1)]*window[i];
+            imag[j]=right[(write+i)&(N-1)]*window[i];
             int mask=N/2;
             while((j&mask)!=0){j^=mask;mask>>=1;}
             j|=mask;
@@ -131,16 +133,27 @@ class Spectrum {
                 }
             }
         }
-        int lo=2;
+        int lo=2;double voice=0,heart=0;
         for(int i=0;i<24;i++){
             int hi=Math.Max(lo+1,(int)Math.Round(48*Math.Pow(310,(i+1)/24.0)*N/44100));
             double peak=0;
-            for(int j=lo;j<hi;j++)peak=Math.Max(peak,real[j]*real[j]+imag[j]*imag[j]);
+            for(int j=lo;j<hi;j++){
+                int k=N-j;
+                double lr=(real[j]+real[k])/2,li=(imag[j]-imag[k])/2,rr=(imag[j]+imag[k])/2,ri=(real[k]-real[j])/2;
+                double both=((lr+rr)*(lr+rr)+(li+ri)*(li+ri))/4;
+                peak=Math.Max(peak,both);
+                if(i<9||i>17)continue;
+                // 1 when left and right are the same, 0 when a sound comes from one side.
+                double same=2*(lr*rr+li*ri)/(lr*lr+li*li+rr*rr+ri*ri+1e-20),middle=both*Math.Max(0,(same-.8)/.2);
+                voice+=middle;if(i>10&&i<16)heart+=middle;
+            }
             double db=10*Math.Log10(1e-14+peak*16/(N*N));
             bands[i]=(int)Math.Max(0,Math.Min(255,(db+84)*255/76));
             lo=hi;
         }
-        Console.WriteLine(string.Join(",",bands));
+        // In tenths of a decibel. See voice.py.
+        double loud=5*Math.Log10(1e-10+voice*16/(N*N))+5*Math.Log10(1e-10+heart*16/(N*N));
+        Console.WriteLine(string.Join(",",bands)+","+(int)Math.Round(10*(loud+100)));
     }
     // all: everything except this process tree, which makes no sound itself.
     void Run(Process edge,Process parent,bool all){
@@ -158,7 +171,7 @@ class Spectrum {
             try{
                 while(!edge.HasExited && !parent.HasExited){
                     if(evt.WaitOne(120))Read(capture);
-                    else Array.Clear(samples,0,N);
+                    else{Array.Clear(left,0,N);Array.Clear(right,0,N);}
                     if(timer.ElapsedMilliseconds>=38){Report();timer.Restart();}
                 }
             }finally{client.Stop();}

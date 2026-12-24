@@ -5,7 +5,7 @@ from pathlib import Path
 EXE=Path(sys.executable).parent.parent/"Spectrum.exe" if getattr(sys,"frozen",False) else Path(__file__).parent.parent/"dist/Nadi/Spectrum.exe"
 class Spectrum:
     def __init__(self):
-        self.proc=None;self.reading=None;self.next_try=0
+        self.proc=None;self.reading=None;self.next_try=0;self.voice=None
     def stop(self):
         proc,self.proc=self.proc,None
         if proc is not None and proc.poll() is None:
@@ -18,7 +18,9 @@ class Spectrum:
                 if proc is not self.proc:break
                 try:values=list(map(int,line.split(b',')))
                 except ValueError:continue
-                if len(values)==24 and all(0<=v<=255 for v in values):self.reading=(proc,time.monotonic(),values)
+                if len(values)==25 and all(0<=v<=255 for v in values[:24]):
+                    self.voice=(time.monotonic(),values[24]) # For voice.py, every report once.
+                    self.reading=(proc,self.voice[0],values[:24])
     def start(self):
         self.proc=subprocess.Popen([str(EXE),'all',str(os.getpid())],
             stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,stdin=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW)

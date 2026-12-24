@@ -1,10 +1,11 @@
 """Offline tests of the engine. No network, no sound and no player."""
-import io,json,os,sys,tempfile,threading,time,unittest,urllib.error,urllib.request
+import io,json,os,random,sys,tempfile,threading,time,unittest,urllib.error,urllib.request
 from pathlib import Path
 os.environ['NADI_DATA']=tempfile.mkdtemp(prefix='nadi-test-')
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'engine'))
 from unittest.mock import patch
-import engine,kinetic,media
+import engine,kinetic,media,sound,voice
+from sound import Hits,Shape
 engine.Spectrum.start=lambda self:None
 LRC='[ar:Band]\n[00:10.00]One two three\n[00:14.00]Four five six\n[00:18.00]'
 def said(**k):
@@ -50,7 +51,7 @@ class Frames(unittest.TestCase):
     def test_line(self):
         p=panel();f=p.frame(media.convert(said()),100);r=f['row']
         self.assertEqual((r[3],r[10],f['track'],f['artist'],f['paused']),('One two three','LINE','Song','Band',False))
-        self.assertEqual(r[38+7],3);self.assertEqual(len(r),38+8+3*8+10)
+        self.assertEqual(r[38+7],3);self.assertEqual(len(r),38+8+3*8+19)
         json.dumps(f)
     def test_paused(self):
         p=panel();f=p.frame(media.convert(said(playing=False)),100)
@@ -80,6 +81,83 @@ class Frames(unittest.TestCase):
         with patch.object(p.spectrum,'levels',lambda now:[90]*24):
             for i in range(60):f=p.frame(None,100+i*.05)
         self.assertEqual(f['row'][10],'AUDIO')
+
+class Impact(unittest.TestCase):
+    def test_hits(self):
+        """Kick, snare and the moment the band comes in are told apart. A steady sound is none of them."""
+        calm,kick,snare=[150]*24,[215]*4+[150]*20,[150]*14+[205]*10
+        h=Hits();h.hear(list(calm),0)
+        for i in range(1,160):h.hear(list(kick if i%20 in (0,1) else snare if i%20 in (10,11) else calm),i*.035)
+        self.assertIn(h.kick.n,(6,7));self.assertIn(h.snare.n,(7,8));self.assertEqual(h.drops,0);self.assertTrue(.4<=h.kick.strength<=1)
+        n=h.kick.n,h.snare.n
+        for i in range(160,320):h.hear([90]*24,i*.035)
+        self.assertEqual((h.kick.n,h.snare.n),n)
+        for i in range(320,400):h.hear([215]*24,i*.035)
+        self.assertEqual(h.drops,1)
+    def test_shape(self):
+        """Impact spreads a wall of sound over the whole height. Without it the levels stay as they are, and silence stays silent."""
+        wall=[[200+(12 if i%8==0 else 0)-j for j in range(24)] for i in range(120)]
+        def run(prefs,heavy):
+            s=Shape();out=[]
+            for i,b in enumerate(wall):s.set(prefs,heavy);out.append(s.apply(list(b),i*.05))
+            return s,out[60:]
+        flat=dict(knobs=dict(impact=30,bass=0,mid=0,treble=0,gain=0));self.assertEqual(run(flat,1)[1],wall[60:])
+        s,out=run({},1);swing=lambda rows:max(r[0] for r in rows)-min(r[0] for r in rows)
+        self.assertGreater(swing(out),4*swing(wall));self.assertTrue(all(0<=v<=255 for r in out for v in r));self.assertEqual(s.apply([0]*24,9),[0]*24)
+        self.assertGreater(sound.heaviness({'metalcore':9}),.95);self.assertLess(sound.heaviness({'jazz':9}),.36)
+    def test_knobs(self):
+        """Auto until the user turns a knob. It is saved and stays in its range, and the page has the same knobs."""
+        page=(engine.WEB/'app.html').read_text(encoding='utf-8')
+        for k,(low,high,step) in sound.KNOBS.items():self.assertRegex(page,r"%s:\['\w+',%d,%d,%d,"%(k,low,high,step))
+        p=panel();knobs=lambda:p.frame(None,1)['row'][-1]
+        self.assertEqual(knobs().count(':1'),6)
+        for c in ('knob bass 90','knob mid -4','knob nothing 4','knob speed 1'):
+            self.assertTrue(engine.ACTS.fullmatch(c));p.command(c,None)
+        self.assertEqual(engine.Panel().prefs['knobs'],dict(bass=12,mid=-4,speed=1));self.assertIn('bass:12:0',knobs())
+        p.command('knob bass auto',None);self.assertNotIn('bass',p.prefs['knobs'])
+        p.command('knob all auto',None);self.assertEqual(sound.knobs(engine.Panel().prefs),{})
+        self.assertIsNone(engine.ACTS.fullmatch('knob bass 9999'))
+    def test_styles(self):
+        for i,s in enumerate(kinetic.STYLES):self.assertTrue(s['name'] and s['viz'],i)
+        self.assertEqual(len(kinetic.STYLES),23)
+
+def sung(late,seed=4,noise=8):
+    """Timed lines at uneven times, and the level of a voice that sings them `late` seconds later."""
+    r=random.Random(seed);t=6;lines=[]
+    while t<170:lines.append((t,' '.join(['word']*r.randint(2,7))));t+=r.choice((2.4,3.1,3.8,5.2,8.5))
+    text='\n'.join('[%02d:%05.2f]%s'%(a//60,a%60,w) for a,w in lines)
+    loud=lambda at:600+r.gauss(0,noise*10)+(150 if any(a+late<=at<a+late+.35+.075*len(w) for a,w in lines) else 0)
+    return text,loud
+class Voice(unittest.TestCase):
+    def play(self,p,loud,until=110,**k):
+        """The song from the start, faster than it is."""
+        for i in range(int(until/.05)):
+            now=1000+i*.05;at=i*.05;d=media.convert(said(pos=at,stamp=time.time()*1000,**k))
+            p.spectrum.voice=(now-.001,int(loud(at)));p.follow(d,at,now)
+            if p.voice.job:p.voice.job.join()
+        return d
+    def test_matched(self):
+        """Lyrics that are off are moved once the voice is clear, and the next time at once. What the user sets wins."""
+        for late in 1.6,-2.2:
+            text,loud=sung(late);p=panel(text);p.prefs.pop('auto',None);d=media.convert(said(pos=1));p.frame(d,999)
+            self.play(p,loud,30);self.assertEqual(p.delay(d),0) # Too early to say.
+            p.voice.reset();self.play(p,loud);self.assertAlmostEqual(p.delay(d)/1000,late,delta=.31)
+            found=p.delay(d);self.assertEqual(p.frame(d,2000)['row'][11],'Auto %+d ms'%found)
+            q=panel(text);q.frame(d,1);self.assertEqual(q.delay(d),found)
+            q.command('plus',d);self.assertEqual(q.delay(d),found+100);self.play(q,loud);self.assertEqual(q.delay(d),found+100)
+            q.command('reset',d);self.assertEqual(q.delay(d),found) # Back to Auto,
+            q.command('reset',d);self.assertEqual(q.delay(d),0);self.play(q,loud);self.assertEqual(q.delay(d),0) # and without it.
+            q.command('reset',d);self.assertEqual(q.delay(d),found)
+            other=panel(text.replace('[00:06.00]','[00:05.00]'));other.frame(d,1);self.assertEqual(other.delay(d),0) # Other lyrics
+            p.prefs.pop('auto');engine.put(p.settings,'{}')
+    def test_in_time(self):
+        text,loud=sung(.1);p=panel(text);d=media.convert(said(pos=1));p.frame(d,999);self.play(p,loud);self.assertEqual((p.delay(d),p.prefs.get('auto',{})),(0,{}))
+    def test_no_voice(self):
+        """Nothing moves for a karaoke version, or for the voice of another song."""
+        for seed in range(4):
+            text,_=sung(0,seed);r=random.Random(seed);_,other=sung(0,seed+50)
+            for loud in (lambda at:600+r.gauss(0,80)+100*(at%.5<.1)),other:
+                p=panel(text);d=media.convert(said(pos=1));p.frame(d,999);self.play(p,loud);self.assertEqual(p.delay(d),0,seed)
 
 class Fonts(unittest.TestCase):
     def test_other_pc(self):

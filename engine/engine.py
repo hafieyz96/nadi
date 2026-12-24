@@ -11,6 +11,8 @@ from kinetic import LEAD,MOVES,STYLES,Styles,pack
 from director import Director,Loudness,Melody,Switches
 from genre import Genres,Mood
 from media import convert
+from sound import KNOBS,Hits,Shape,heaviness,speeds,turn
+from voice import LEAST,Voice
 
 ROOT=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))
 WEB=ROOT/'web' if getattr(sys,'frozen',False) else ROOT.parent/'web'
@@ -24,7 +26,7 @@ def put(path,data):
         try:os.replace(tmp,path);return
         except PermissionError:time.sleep(.002)
 
-ACTS=re.compile(r'shuffle|motion|visual|catalog|toggle|next|previous|plus|minus|reset|style \d\d?|move [a-z]+|seek \d{1,5}(?:\.\d{1,2})?')
+ACTS=re.compile(r'shuffle|motion|visual|catalog|toggle|next|previous|plus|minus|reset|style \d\d?|move [a-z]+|knob [a-z]+ (?:up|down|auto|-?\d{1,3})|seek \d{1,5}(?:\.\d{1,2})?')
 class Handler(BaseHTTPRequestHandler):
     protocol_version='HTTP/1.1'
     def log_message(self,*a):pass
@@ -161,7 +163,7 @@ SHORTEST=45 # Seconds. Ads and clips below this are not looked up.
 class Panel:
     def __init__(self):
         self.library=Library();self.catalog=Catalog(DATA/'Lyrics')
-        self.spectrum=Spectrum();self.beat=Beat()
+        self.spectrum=Spectrum();self.beat=Beat();self.hits=Hits();self.shape=Shape();self.heavy=.35;self.weighed=0;self.voice=Voice();self.sung=0
         self.busy=self.heard=self.since=0;self.sounding=0;self.plays=0;self.pcmood=Mood()
         self.styles=Styles();self.genres=Genres(DATA/'genres.json');self.mood=Mood()
         self.director=Director();self.loudness=Loudness();self.melody=Melody();self.switches=Switches();self.move=''
@@ -173,6 +175,8 @@ class Panel:
         try:self.prefs=json.loads(self.settings.read_text(encoding='utf-8'))
         except (OSError,ValueError):self.prefs={}
         if not isinstance(self.prefs,dict):self.prefs={}
+        saved=self.prefs.get('auto')
+        if saved is not None:self.prefs['auto']={k:v for k,v in saved.items() if isinstance(v,list) and len(v)==2 and type(v[0]) is int} if isinstance(saved,dict) else {}
         self.styles.pick(self.prefs.get('style',0))
     def message(self,text):
         self.tip=text;self.until=time.monotonic()+2.6
@@ -200,6 +204,10 @@ class Panel:
         elif cmd.startswith('style '):self.prefs['style']=int(cmd[6:]);self.styles.pick(self.prefs['style'])
         elif cmd.startswith('move '):
             if cmd[5:] in ('auto',*MOVES):self.prefs['move']=cmd[5:]
+        elif cmd.startswith('knob '):
+            _,name,how=cmd.split()
+            if name=='all' and how=='auto':self.prefs.pop('knobs',None)
+            elif name in KNOBS:turn(self.prefs,name,how,self.shape.at_knob.get(name,0))
         elif cmd=='catalog':
             self.prefs['catalog']=not self.prefs.get('catalog',True)
             self.message('Online lyrics on' if self.prefs['catalog'] else 'Online lyrics off')
@@ -207,12 +215,41 @@ class Panel:
             if not d:return self.message('Play a song first')
             step=1 if cmd=='plus' else -1;key=d['video']
             if self.lyrics.plain:self.page=0 if cmd=='reset' else max(0,min(self.page+step,len(self.lyrics.plain)-1))
-            else:self.prefs[key]=0 if cmd=='reset' else max(-60000,min(60000,self.prefs.get(key,0)+100*step))
-            if not self.prefs.get(key):self.prefs.pop(key,None)
+            elif cmd!='reset':self.prefs[key]=max(-60000,min(60000,self.delay(d)+100*step))
+            elif key in self.prefs:self.prefs.pop(key)
+            elif self.matched(d):self.prefs[key]=0;self.message('Lyrics as they came  ·  Click again for Auto')
+            # A choice of 0 only has to be kept when Auto would say something else.
+            if not self.prefs.get(key) and not self.matched(d):self.prefs.pop(key,None)
         put(self.settings,json.dumps(self.prefs))
+    def print_(self):
+        """Tells these lyrics from other lyrics for the same song."""
+        return '%d %d'%(len(self.lyrics.cues),self.lyrics.first()*1000) if self.lyrics.cues else ''
+    def matched(self,d):
+        """The shift that Nadi found by listening, in milliseconds. 0 when there is none."""
+        found=self.prefs.get('auto',{}).get(d['video'])
+        return found[0] if found and found[1]==self.print_() else 0
+    def delay(self,d):
+        """How much later the lyrics come. What the user set always wins."""
+        return self.prefs[d['video']] if d['video'] in self.prefs else self.matched(d)
+    def follow(self,d,pos,now):
+        """Listen for the voice while a song with timed lyrics plays, and move the lyrics when it is clear by how much."""
+        heard=self.spectrum.voice
+        if not d['running'] or not self.lyrics.cues or not heard or heard[0]==self.sung or now-heard[0]>.3:return
+        self.sung=heard[0]
+        # Of the sound in one report, the middle is 25 ms old.
+        self.voice.hear(pos-(now-heard[0]+.025)*d['rate'],heard[1])
+        shift=self.voice.check(self.lyrics)
+        if shift is None or abs(shift-self.matched(d))<LEAST:return
+        if abs(shift)<LEAST:shift=0
+        saved=self.prefs.setdefault('auto',{});saved.pop(d['video'],None)
+        # Songs that are in time need no entry.
+        if shift:saved[d['video']]=[shift,self.print_()]
+        while len(saved)>500:saved.pop(next(iter(saved)))
+        put(self.settings,json.dumps(self.prefs))
+        if d['video'] not in self.prefs:self.message('Lyrics matched to the voice  ·  %+.1f s'%(shift/1000))
     def song_time(self,pos,d):
         at=self.lyrics.song_time(pos)
-        return None if at is None else at-self.prefs.get(d['video'],0)/1000
+        return None if at is None else at-self.delay(d)/1000
     def listen(self,d,bands,now):
         """Levels of the PC while no known player plays, or None if there is nothing to hear."""
         if d and d['running']:self.busy=now
@@ -230,7 +267,7 @@ class Panel:
         """A song with lyrics: (title on stage, seconds until it leaves, title below the lines)."""
         _,track=self.billed(d)
         rate=d['rate'] or 1
-        gap=(self.lyrics.first()+self.prefs.get(d['video'],0)/1000-pos)/rate if self.lyrics.cues else 0
+        gap=(self.lyrics.first()+self.delay(d)/1000-pos)/rate if self.lyrics.cues else 0
         if row[10]=='BREAK' and gap>0 and track:
             if not playing:return track,None,''
             left=min(TITLE-self.shown,gap-.05)
@@ -299,16 +336,33 @@ class Panel:
         if not self.move and singing:
             self.move=self.director.choose(self.lyrics,i,STYLES[style]['move'],self.loudness.rank())
         return pack(style,row,self.lyrics,pos,d['rate'] if playing else 0,caption,label,leave,self.enter or 0,not row[13],artist)
+    def weight(self,d,now):
+        """How heavy this music is, 0.3 to 1: from the genre, else from the sound. It glides, so nothing jumps."""
+        tags=None
+        if d and not self.sounding:
+            artist=self.billed(d)[0]
+            tags=self.genres.known.get(canonical(artist)) if artist else None
+        want=heaviness(tags or (self.pcmood if self.sounding else self.mood).tags())
+        # Some styles are made to hit hard, whatever is playing.
+        want=max(want,float(STYLES[self.styles.style].get('punch',0)))
+        self.heavy+=(want-self.heavy)*min(1,max(0,now-self.weighed)/1.5);self.weighed=now
+        return self.heavy
+    def impact(self,d,now,row):
+        """Shape the levels in this row for the page, and return what else it needs to hit hard."""
+        self.shape.set(self.prefs,self.weight(d,now))
+        row[14:38]=self.shape.apply(row[14:38],now)
+        h=self.hits;up,down=speeds(self.shape.at_knob['speed'])
+        return [round(self.shape.at_knob['impact']/100,2),h.kick.n,h.kick.strength,h.snare.n,h.snare.strength,h.drops,round(up,3),round(down,3),self.shape.text()]
     def draw(self,d,now):
         motion=int(self.on('animate'))
         bands=self.spectrum.levels(now)
         sound=self.listen(d,bands,now)
         key=d['video'] if d else ''
         if self.vid!=key:
-            self.mood.reset();self.loudness.reset();self.melody.reset();self.switches.reset()
+            self.mood.reset();self.loudness.reset();self.melody.reset();self.switches.reset();self.voice.reset()
             self.vid=key;self.version=None;self.shown=0;self.enter=None;self.page=0;self.spec=0;self.lyrics=Lyrics();self.switched=now
         if sound:
-            self.beat.hear(sound,'PC',now)
+            self.beat.hear(sound,'PC',now);self.hits.hear(sound,now)
             return ['THIS PC','','','','',0,0,1,'',0,'AUDIO','+0 ms','',motion,*sound]
         if not d:return ['','','','','',0,0,1,'',0,'READY','+0 ms','',motion,*([0]*24)]
         path=self.library.match(d,now)
@@ -318,9 +372,10 @@ class Panel:
             try:self.lyrics=load(path) if version else Lyrics()
             except (ValueError,UnicodeError,OSError):
                 self.lyrics=Lyrics();self.message('File could not be read. Try UTF-8.')
-            self.version=version;self.page=0
-            if self.lyrics.near:self.tip='Other version of this song  ·  Adjust with − and + if needed';self.until=now+7
-        pos=positions(d,time.time());duration=d['duration'];delay=self.prefs.get(key,0)
+            self.version=version;self.page=0;self.voice.run=[]
+            if self.lyrics.near:self.tip='Other version of this song  ·  Nadi listens for the right timing';self.until=now+7
+        pos=positions(d,time.time());duration=d['duration']
+        self.follow(d,pos,now);delay=self.delay(d)
         if self.lyrics.cues or self.lyrics.plain:
             at=self.song_time(pos,d)
             row=list(self.lyrics.frame(None if at is None else at+LEAD,self.page))
@@ -330,10 +385,10 @@ class Panel:
             look=self.prefs.get('catalog',True) and duration>=SHORTEST
             row=[artist,track or d['app'],self.catalog.status(artist,track,d,now) if look else 'No lyrics',0,0,min(1,(now-self.switched)/.45),'VIDEO']
         if not d['running']:bands=[]
-        self.beat.hear(bands,'PC',now)
+        self.beat.hear(bands,'PC',now);self.hits.hear(bands,now)
         if any(bands):self.spec=now+1.35
         return [d['app'],d['title'],*row[:6],clock(pos)+'   /   '+(clock(duration) if duration else 'LIVE'),
-            pos/duration if duration else 0,row[6],'Line' if self.lyrics.plain else '%+d ms'%delay,
+            pos/duration if duration else 0,row[6],'Line' if self.lyrics.plain else 'Auto '*(delay!=0 and key not in self.prefs)+'%+d ms'%delay,
             'PC' if self.spec>now else 'NO AUDIO',motion,*(bands or [0]*24)]
     def frame(self,d,now):
         """Everything the page needs."""
@@ -341,6 +396,7 @@ class Panel:
         row+=self.scene(d,now,row)
         row+=[self.beat.n,self.beat.strength,self.prefs.get('move','auto'),self.move,self.chorus(d),round(self.melody.note,2),round(self.melody.swell,2),
             int(self.on('visual')),self.mode('animate'),self.mode('visual')]
+        row+=self.impact(d,now,row)
         artist,track=self.billed(d) if d else ('','')
         return dict(row=row,artist=artist,track=track,paused=not (d and d['running']) and not self.sounding,duration=d['duration'] if d else 0,
             seek=bool(d and d['seek']),online=self.prefs.get('catalog',True),fixed=self.styles.style+1 if self.styles.fixed else 0)

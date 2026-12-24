@@ -12,7 +12,15 @@ Lyrics that move with your music, on Windows. Nadi follows whatever plays on the
 - **Desktop**: only the words, on your wallpaper and below your windows. Clicks go through them. Right-click the Nadi icon near the clock to move them or go back.
 - **Cinema**: a full screen lyric video. `Esc` leaves it.
 
-There are 20 styles and 18 ways for the words to move. *Auto* picks what suits the song. Keys: `Space` play or pause, `S` style, `V` visualizer, `A` animation, `F` cinema, arrows jump 5 seconds.
+There are 23 styles and 18 ways for the words to move. *Auto* picks what suits the song. Keys: `Space` play or pause, `S` style, `V` visualizer, `A` animation, `K` knobs, `F` cinema, arrows jump 5 seconds.
+
+## Impact and knobs
+
+Nadi hears the kick, the snare and the moment the band comes in. In heavy songs the picture jumps, shakes and sends out rings on every hit; calm songs stay calm. *Visualizer knobs* has Impact, Bass, Mid, Treble, Sensitivity and Speed. All are on Auto until you turn them, and they change the picture only, never the sound.
+
+## Timing of the lyrics
+
+Nadi listens for the voice and moves the lyrics when they are half a second or more off. The first time this takes about one to two minutes of a song; after that the song starts right. It only does so when it is sure: in a test with ten songs it was sure for five, and left the others as they were. − and + always win. Click the time between them for Auto.
 
 ## Install
 
@@ -24,7 +32,7 @@ Nadi draws its own window with WebView2, a Windows component that is part of Win
 
 ## What it sends
 
-The artist and title of the song go to [LRCLIB](https://lrclib.net), and to NetEase Cloud Music when LRCLIB has no timed lyrics. The artist goes to [MusicBrainz](https://musicbrainz.org) to choose a style. Turn this off with *Find lyrics online*. Nadi listens to how loud the PC is in 24 ranges of notes, and saves no sound.
+The artist and title of the song go to [LRCLIB](https://lrclib.net), and to NetEase Cloud Music when LRCLIB has no timed lyrics. The artist goes to [MusicBrainz](https://musicbrainz.org) to choose a style. Turn this off with *Find lyrics online*. Nadi listens to how loud the PC is in 24 ranges of notes and in the middle of the stereo picture, and saves no sound.
 
 Browser videos whose title has no artist are looked up only when something says that they are music.
 
@@ -34,7 +42,7 @@ Right-click the icon near the clock, choose *Folder for my own lyrics*, and put 
 
 ## Limits
 
-- Windows does not tell which video plays, so a spoken intro or an ad inside a music video is not skipped. Use − and + to shift the lyrics.
+- Windows does not tell which video plays, so a spoken intro or an ad inside a music video is not skipped. Nadi finds small shifts by itself. For the rest, use − and +.
 - A player must tell Windows the length and position of the song. Chrome and Edge do. Firefox and other browsers have the same feature, but they were not tested with Nadi.
 
 ## Build
