@@ -19,6 +19,19 @@ MEANING=[(move,re.compile(r'(?i)\b(?:'+words+r')\b')) for move,words in (
     ('pulse','stop|stand|march|berhenti|bangkit'),
     ('pulse','heartbeat|jantung'))]
 
+# Words of sad and tender songs, and words that no such song is about, in English and Malay.
+TENDER,FIERCE=(re.compile(r'(?i)\b(?:'+words+r')\b') for words in (
+    'cry|cries|crying|cried|tears?|goodbye|goodnight|lonely|alone|miss you|missing you|sorry|sorrow|grief|memory|memories|without you|heartache|'
+    r'rindu\w*|merindu\w*|sedih|tangis\w*|menangis|air ?mata|pergi|sepi|sunyi|luka|kecewa|derita|duka|pilu|sayu|kenangan|berpisah|perpisahan|merana|kasih\w*|cinta\w*|sayang',
+    r"kill\w*|hate|fight\w*|scream\w*|burn\w*|blood|fire|war|hell|fuck\w*|shit|rage|destroy\w*|thunder\w*|guns?|crush\w*|perang|darah|benci|marah|bakar|hancur"))
+def tenderness(lyrics,paces):
+    """0 to 1: how much these words are those of a ballad. They are sung slowly, or speak of longing.
+    Slow rock has guitars as full as metal, so the sound alone does not tell."""
+    lines=[c.text for c in lyrics.cues if c.text];pace=sorted(p for p in paces if p)
+    if len(lines)<8:return 0
+    share=lambda words:sum(bool(words.search(l)) for l in lines)/len(lines)
+    return max(0,min(1,max(0,min(1,(1.3-pace[len(pace)//2])/.4))+2*share(TENDER)-5*share(FIERCE)))
+
 class Loudness:
     """Whether the music is louder or quieter now than usual in this song."""
     def __init__(self):self.reset()
@@ -65,6 +78,24 @@ class Switches:
             want=at-self.sung>1.5 or (score>(-.34 if self.visual else -.15) if singing else self.visual)
             if want!=self.visual:self.visual=want;self.shown=at
 
+# How much everything moves. The user picks one, or Auto goes through them with the song. STRENGTH is the impact of each.
+LEVELS=('lowest','low','medium','hard','hardcore');STRENGTH=(.3,.32,.6,.9,1.3)
+class Level:
+    """The level that suits this part of the song, 1 to 4. In quiet lines Panel.level() goes below it, see Switches."""
+    HOLD=4
+    def __init__(self):self.reset()
+    def reset(self):self.now=2;self.at=self.hot=-99.;self.drops=None
+    def hear(self,heavy,loud,drops,now,known=True):
+        """heavy is that of Panel.weight(), loud says that this part is a chorus or louder than usual.
+        Before the song is known, see Panel.tuning(), nothing goes over the middle."""
+        if self.drops not in (None,drops):self.hot=now+8 # The band just came in.
+        self.drops=drops
+        over=lambda edge,level:heavy>edge+(.02 if self.now<level else -.04)
+        want=1+over(.42,2)+over(.66,3)
+        if want==3 and over(.84,4) and (loud or now<self.hot):want=4
+        if not known:want=min(want,2)
+        if want!=self.now and (now-self.at>=self.HOLD or want==4 and now<self.hot):self.now=want;self.at=now
+
 class Melody:
     """Where the tune is against its usual place, and how loud it is, both from -1 to 1.
     24 levels hold no real notes. The middle of the loud tones goes up and down with the tune, though."""
@@ -87,7 +118,7 @@ class Melody:
 
 class Director:
     def __init__(self):
-        self.lyrics=None;self.key=None;self.move='';self.known={};self.meant=-9
+        self.lyrics=None;self.key=None;self.move='';self.known={};self.meant=-9;self.tender=0
     def paces(self,lyrics):
         """Words per second of each line."""
         out=[]
@@ -99,6 +130,7 @@ class Director:
     def use(self,lyrics):
         if lyrics is not self.lyrics:
             self.lyrics=lyrics;self.key=None;self.move='';self.known={};self.meant=-9;self.pace=self.paces(lyrics)
+            self.tender=tenderness(lyrics,self.pace)
     def speed(self,lyrics,i):
         """-1 when line i is slow for this song, 1 when it is fast."""
         self.use(lyrics);others=[p for p in self.pace if p]
@@ -111,17 +143,17 @@ class Director:
         # A chorus often has long notes. That does not make it calm.
         score=1+chorus+loud+(0 if chorus and speed<0 else .5*speed)
         return 0 if score<.75 else 1 if score<1.75 else 2
-    def choose(self,lyrics,i,own,loud=0):
-        """The move for line i. own is the move of the style. A line keeps its move until the next one."""
+    def choose(self,lyrics,i,own,loud=0,calm=False):
+        """The move for line i. own is the move of the style. calm: nothing hits in this song. A line keeps its move until the next one."""
         self.use(lyrics)
         if self.key==(i,own):return self.move
         text=' '.join(re.findall(r'\w+',lyrics.cues[i].text.casefold()))
-        level=self.level(lyrics,i,loud);last=self.move;self.key=(i,own)
+        level=min(1 if calm else 2,self.level(lyrics,i,loud));last=self.move;self.key=(i,own)
         # The same words move the same way when they come back.
         found=self.known.get((text,level,own))
         if not found or found==last:
             found=next((m for m,words in MEANING if words.search(text)),None) if abs(i-self.meant)>2 else None
-            if found and (found==last or not level and found in HARD):found=None
+            if found and (found==last or (calm or not level) and found in HARD):found=None
             if found:self.meant=i
             else:
                 options=PLAY[FAMILY.get(own,'soft')][level]

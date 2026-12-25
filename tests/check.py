@@ -5,7 +5,11 @@ os.environ['NADI_DATA']=tempfile.mkdtemp(prefix='nadi-test-')
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'engine'))
 from unittest.mock import patch
 import catalog,engine,kinetic,media,setlist,sound,voice
-from sound import Hits,Shape
+from moments import Moments
+from band import Band,FIELDS
+from director import HARD,Director
+from lyrics import Lyrics
+from sound import Force,Hits,Shape
 engine.Spectrum.start=lambda self:None
 LRC='[ar:Band]\n[00:10.00]One two three\n[00:14.00]Four five six\n[00:18.00]'
 def said(**k):
@@ -56,6 +60,24 @@ class Frames(unittest.TestCase):
     def test_paused(self):
         p=panel();f=p.frame(media.convert(said(playing=False)),100)
         self.assertTrue(f['paused']);self.assertEqual(f['row'][38+3],0)
+    def test_idle(self):
+        p=panel();go=lambda now,**k:p.frame(media.convert(said(**k)) if k else None,now)
+        f=go(100,pos=11);self.assertEqual((f['idle'],f['closing'],f['quote']),('',[],None))
+        self.assertEqual(go(101,pos=12,playing=False)['idle'],'pause')
+        self.assertEqual(go(102,pos=12)['idle'],'')
+        # A player that stops on the last second has ended, and so has one that went away.
+        f=go(103,pos=199.5,playing=False);self.assertEqual((f['idle'],f['closing'][0][0]),('end','SONG' if f['closing'][0][0].isupper() else 'Song'))
+        f=go(104);self.assertEqual(f['idle'],'end');json.dumps(f)
+        self.assertEqual(go(108)['closing'],[])
+        # A long pause does not end with a title.
+        go(110,pos=11);go(111,pos=12,playing=False);self.assertEqual(go(200)['closing'],[])
+    def test_remembered_line(self):
+        p=panel('[ar:Band]\n[00:01.00]One two three four\n[00:05.00]Words by: Some One Else\n[00:09.00]Hey\n[00:12.00]')
+        p.frame(None,100);self.assertIsNone(p.frame(None,150)['quote'])
+        q=p.frame(None,191)['quote'];self.assertEqual(q,[1,'One two three four','Song','Band'])
+        self.assertEqual(p.frame(None,200)['quote'],q);self.assertEqual(p.frame(None,270)['quote'][0],2)
+        p.frame(None,690);n=p.frame(None,700)['quote'][0];self.assertEqual(p.frame(None,5000)['quote'][0],n) # Dark by then
+        self.assertIsNone(p.frame(media.convert(said()),5001)['quote'])
     def test_nothing(self):
         f=panel().frame(None,100);self.assertEqual(f['row'][10],'READY');self.assertFalse(f['seek'])
     def test_song_change(self):
@@ -94,6 +116,69 @@ class Impact(unittest.TestCase):
         self.assertEqual((h.kick.n,h.snare.n),n)
         for i in range(320,400):h.hear([215]*24,i*.035)
         self.assertEqual(h.drops,1)
+    def test_song_decides(self):
+        """A soft song of a metal band stays calm, a hard one hits, at any volume. A soft start may turn hard, and a quiet part of a hard song changes no look."""
+        soft=[120,150,170,190,200,200,190,180,170,160,150,140,120,100,80,60,50,40,30,30,20,20,20,20];hard=[190+i%3*8 for i in range(24)]
+        def play(*parts,tender=0):
+            f=Force();calm=[];t=0
+            for bands,seconds in parts:
+                for _ in range(int(seconds/.04)):t+=.04;f.hear(bands,t);calm.append(f.gentle(tender))
+            return f,calm
+        for quieter in (0,20):
+            low=lambda b:[max(0,x-quieter) for x in b]
+            f,calm=play((low(soft),20));self.assertLess(f.now,.1);self.assertIs(calm[-1],True);self.assertIsNone(calm[20])
+            f,calm=play((low(hard),20));self.assertGreater(f.now,.9);self.assertIs(calm[-1],False)
+        self.assertEqual([play((soft,20),(hard,30))[1][-1],play((hard,20),(soft,60))[1][-1]],[False,False])
+        self.assertIs(play((hard,20),tender=.8)[1][-1],True)
+        f=Force();f.hear([0]*24,1);f.hear([0]*24,1.03);self.assertIsNone(f.now)
+    def test_tuning(self):
+        """The ring turns after every change of song until the song is known, not in a pause, and never for ever."""
+        def play(p,title,levels,start,seconds,playing=True):
+            out=[]
+            for i in range(int(seconds/.04)):
+                p.spectrum.levels=lambda now:list(levels);d=media.convert(said(title=title,playing=playing,stamp=time.time()*1000));out.append(p.frame(d,start+i*.04)['tuning'])
+            return out
+        p=panel();hard=[200]*24
+        a=play(p,'Band - Song',hard,100,8);self.assertEqual((a[5],a[-1]),(1,2));self.assertTrue(5<=a.index(2)*.04<=6,a.index(2))
+        self.assertEqual(set(play(p,'Band - Song',hard,108,1,False)),{0});self.assertEqual(set(play(p,'Band - Song',hard,109,1)),{2})
+        b=play(p,'Band - Other',hard,110,8);self.assertEqual((b[5],b[-1]),(1,2))
+        self.assertEqual(set(play(p,'Band - Silent',[0]*24,120,5)),{0})
+        p.force.gentle=lambda tender:None;self.assertEqual(play(p,'Band - Third',hard,130,21)[-1],2)
+    def test_level(self):
+        """Auto goes with the song and does not flicker. Hardcore needs a hard song and its loud part."""
+        l=engine.Level();hear=lambda heavy,loud,drops,a,b:[(l.hear(heavy,loud,drops,a+i*.04),l.now)[1] for i in range(int((b-a)/.04))]
+        self.assertEqual(hear(.33,True,0,0,10)[-1],1);self.assertEqual(hear(.55,True,0,10,20)[-1],2)
+        self.assertEqual(hear(.95,False,0,20,30)[-1],3);self.assertEqual(hear(.95,True,0,30,40)[-1],4);self.assertEqual(hear(.95,False,0,40,50)[-1],3)
+        self.assertEqual(hear(.95,False,1,50,50.1)[-1],4);self.assertEqual(hear(.95,False,1,50.1,64)[-1],3)
+        self.assertEqual(len(set(hear(.66,False,1,70,71)+[(l.hear(.66+.03*(i%2),False,1,71+i*.04),l.now)[1] for i in range(500)])),1)
+    def test_levels(self):
+        """Every level can be picked, moves more than the one before, and is saved. What older versions saved still counts."""
+        p=panel();d=lambda:media.convert(said(stamp=time.time()*1000));power=[]
+        for n,name in enumerate(engine.LEVELS):
+            self.assertTrue(engine.ACTS.fullmatch('level '+name));p.command('level '+name,None)
+            for i in range(120):f=p.frame(d(),200+n*10+i*.04)
+            self.assertEqual((f['level'],f['row'][13],p.prefs['animate']),(n,int(n>0),name));power.append(p.power)
+            page=(engine.WEB/'app.html').read_text(encoding='utf-8');self.assertIn("'"+' '.join(engine.LEVELS)+"'",page)
+        self.assertEqual(power,sorted(power));self.assertGreater(power[4],1.2);self.assertLess(power[1],.35)
+        p.command('level nothing',None);self.assertEqual(p.prefs['animate'],'hardcore');p.command('motion',None);self.assertEqual(p.mode('animate'),'auto')
+        for degree,quiet in ((4,2),(3,1),(2,0),(1,0)):
+            p.degree.now=degree;p.switches.animated=True;self.assertEqual(p.level(),degree);p.switches.animated=False;self.assertEqual(p.level(),quiet)
+        for old,new in (('off','lowest'),('on','medium'),(5,'auto')):p.prefs['animate']=old;self.assertEqual(p.mode('animate'),new)
+    def test_calm_look(self):
+        """A calm song never keeps a look that is made to hit. A look that the user picked stays."""
+        metal={'nu metal':9,'metalcore':5,'metal':3};s=kinetic.Styles();v=lambda n:dict(video='a%d'%n,ad=False)
+        for n in range(8):
+            s.choose(v(n),metal,None,1);look=s.choose(v(n),metal,None,9,True)
+            self.assertTrue(kinetic.soft(look));self.assertEqual(s.choose(v(n),metal,None,10,True),look)
+        self.assertNotEqual(s.choose(v(7),metal,None,30,False),look)
+        s.pick(22);self.assertEqual(s.choose(v(7),metal,None,40,True),21)
+    def test_tender(self):
+        """Slow lines and words of longing make a ballad. Fierce words do not. Nothing hits in a calm song."""
+        words=lambda line,step:Lyrics('\n'.join('[00:%02d.00]%s'%(i*step,line) for i in range(10)))
+        d=Director()
+        for line,step,least,most in (('Ku rindu padamu',5,.9,1),('Burn it all to hell and scream',5,0,0),('We walk along the road today and sing',3,0,0)):
+            d.use(words(line,step));self.assertTrue(least<=d.tender<=most,(line,d.tender))
+        for i in range(10):self.assertNotIn(d.choose(d.lyrics,i,'flow',1,True),HARD)
     def test_shape(self):
         """Impact spreads a wall of sound over the whole height. Without it the levels stay as they are, and silence stays silent."""
         wall=[[200+(12 if i%8==0 else 0)-j for j in range(24)] for i in range(120)]
@@ -120,6 +205,67 @@ class Impact(unittest.TestCase):
     def test_styles(self):
         for i,s in enumerate(kinetic.STYLES):self.assertTrue(s['name'] and s['viz'],i)
         self.assertEqual(len(kinetic.STYLES),23)
+
+class Moment(unittest.TestCase):
+    def play(self,m,seconds,voice,tone=lambda t:0,clear=30,words=True,start=0):
+        """The highest cry and solo in this part."""
+        top=[0,0]
+        for i in range(int(seconds/.038)):
+            t=i*.038;m.hear(start+t,int(voice(t)*10),int(tone(t)*10),clear,words,not words);top=[max(top[0],m.cry),max(top[1],m.solo)]
+        return top
+    def test_scream(self):
+        """Words are no scream, a held one is, and it lasts as long as the voice does."""
+        words=lambda t:80 if t%.45<.3 else 62
+        m=Moments();self.assertLess(self.play(m,20,words)[0],.05);self.assertEqual(m.cries,0)
+        self.assertGreater(self.play(m,17,lambda t:80+t%.2*8,start=20)[0],.95);self.assertGreater(m.cry,.95);self.assertEqual(m.cries,1)
+        self.play(m,1,lambda t:62,start=37);self.assertLess(m.cry,.05)
+        # The band alone, however loud, is none.
+        m=Moments();self.assertLess(self.play(m,30,lambda t:78+t%.5)[0],.05)
+    def test_solo(self):
+        """A leading tone counts while nobody sings. Its notes are counted, a held one opens up, and a wrong octave is not a note."""
+        tune=lambda t:(67,71,74,76)[int(t/.3)%4]
+        m=Moments();self.assertLess(self.play(m,6,lambda t:70,tune,90,True)[1],.05)
+        m=Moments();self.assertGreater(self.play(m,6,lambda t:70,tune,90,False)[1],.95);self.assertTrue(12<=m.notes<=20,m.notes)
+        n=m.notes;self.play(m,2,lambda t:70,lambda t:76+12*(t%.5<.1),90,False,6);self.assertGreater(m.bend,.8);self.assertLessEqual(m.notes-n,1)
+        m=Moments();self.assertLess(self.play(m,6,lambda t:70,tune,30,False)[1],.05)
+    def test_frame(self):
+        """The page gets it with every frame, also from a phone, which does not listen."""
+        p=panel();d=media.convert(said());self.assertEqual(p.frame(d,100)['moment'],[0,0,0,.5,0,0])
+        for i in range(300):
+            p.spectrum.lead=(100+i*.038,800 if i>200 or i%12<8 else 620,0,30);f=p.frame(media.convert(said(stamp=time.time()*1000)),100+i*.038)
+        self.assertGreater(f['moment'][0],.9);del p.spectrum.lead;p.frame(d,120)
+        self.assertEqual(p.frame(d,121)['moment'][0],0)
+
+class Instruments(unittest.TestCase):
+    def report(self,**k):
+        """What Band.cs writes: kick, power, snare, power, hat, power, deep, clear, tone, held, grit, clear, tone, plucks, power, width, drums, bright, loud."""
+        names='kick kp snare sp hat hp deep clear tone held grit gclear gtone plucks pp wide kit bright loud'.split()
+        x=dict(dict.fromkeys(names,0),**k);self.assertEqual(len(names),FIELDS);return [x[n] for n in names]
+    def play(self,b,seconds,start=0,**k):
+        for i in range(int(seconds/.038)):
+            t=start+i*.038;b.hear(t,self.report(**{n:v(i*.038) if callable(v) else v for n,v in k.items()}))
+        return b.fields()
+    def test_who_plays(self):
+        """Each one is there when it is heard and goes when it rests. A piano has no bass, and is no guitar."""
+        self.assertEqual([self.play(Band(),4)[i] for i in (0,7,10)],[0,0,0])
+        b=Band();f=self.play(b,4,kit=200,kick=lambda t:int(t*2));self.assertEqual((f[0],f[1],f[7],f[10]),(1,7,0,0))
+        f=self.play(b,4,4,kit=200,deep=210,clear=190,tone=330);self.assertEqual((f[7],f[8],f[10]),(1,33,0))
+        f=self.play(b,5,8,held=130,grit=230,bright=900,gclear=120,gtone=520);self.assertEqual((f[0],f[7],f[10],f[11]),(0,0,1,52))
+        f=self.play(Band(),8,deep=160,clear=185,tone=470,held=130,grit=155,bright=130,gclear=150,gtone=600);self.assertEqual((f[7],f[10]),(0,2))
+        f=self.play(Band(),4,held=100,grit=218,bright=60,gclear=170,gtone=500);self.assertEqual(f[10],1) # Dull, but dense: a guitar
+    def test_notes(self):
+        """A new note counts once, one wrong report does not, and a string that is struck again does."""
+        b=Band();self.play(b,4,held=130,grit=230,bright=900,gclear=120,gtone=lambda t:520 if t%1<.5 else 570);self.assertEqual(b.high.n,8)
+        b=Band();self.play(b,4,held=130,grit=230,bright=900,gclear=120,gtone=lambda t:690 if .5<t%1<.53 else 520);self.assertEqual(b.high.n,1)
+        b=Band();self.play(b,4,held=130,grit=230,bright=900,gclear=120,gtone=520,plucks=lambda t:int(t*3));self.assertGreaterEqual(b.high.n,10)
+    def test_frame(self):
+        """The page gets them until the user turns them off. They stop with the song, and a phone has none."""
+        self.addCleanup(lambda:(engine.DATA/'preferences.json').unlink(missing_ok=True))
+        p=panel();p.prefs.pop('band',None);d=lambda **k:media.convert(said(stamp=time.time()*1000,**k))
+        for i in range(60):p.spectrum.band=(100+i*.038,self.report(kit=200,kick=i//10));f=p.frame(d(),100+i*.038)
+        self.assertEqual(f['band'][:2],[1,5]);self.assertEqual(p.frame(d(playing=False),102.3)['band'][0],0)
+        self.assertTrue(engine.ACTS.fullmatch('band'));p.command('band',None);self.assertIsNone(p.frame(d(),103)['band']);self.assertIs(engine.Panel().prefs['band'],False)
+        p.command('band',None);del p.spectrum.band;self.assertIs(p.frame(d(),104)['band'],False)
 
 def sung(late,seed=4,noise=8):
     """Timed lines at uneven times, and the level of a voice that sings them `late` seconds later."""

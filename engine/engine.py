@@ -7,13 +7,16 @@ from lyrics import Lyrics,decode
 from catalog import Catalog,bare,canonical,credits
 from spectrum import Spectrum
 from beat import Beat
-from kinetic import LEAD,MOVES,STYLES,Styles,pack
-from director import Director,Loudness,Melody,Switches
+from kinetic import LEAD,MOVES,STYLES,Styles,headline,pack
+from director import FAMILY,LEVELS,STRENGTH,Director,Level,Loudness,Melody,Switches
 from genre import Genres,Mood
 from media import convert
-from sound import KNOBS,Hits,Shape,heaviness,speeds,turn
+from sound import KNOBS,Force,Hits,Shape,heaviness,speeds,turn
 from voice import LEAST,Voice
+from moments import Moments
+from band import Band
 from setlist import Setlists
+from rest import Rest
 
 ROOT=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))
 WEB=ROOT/'web' if getattr(sys,'frozen',False) else ROOT.parent/'web'
@@ -27,7 +30,7 @@ def put(path,data):
         try:os.replace(tmp,path);return
         except PermissionError:time.sleep(.002)
 
-ACTS=re.compile(r'shuffle|motion|visual|catalog|toggle|next|previous|plus|minus|reset|style \d\d?|move [a-z]+|knob [a-z]+ (?:up|down|auto|-?\d{1,3})|seek \d{1,5}(?:\.\d{1,2})?')
+ACTS=re.compile(r'shuffle|motion|band|level [a-z]+|visual|catalog|toggle|next|previous|plus|minus|reset|style \d\d?|move [a-z]+|knob [a-z]+ (?:up|down|auto|-?\d{1,3})|seek \d{1,5}(?:\.\d{1,2})?')
 class Handler(BaseHTTPRequestHandler):
     protocol_version='HTTP/1.1'
     def log_message(self,*a):pass
@@ -164,10 +167,11 @@ SHORTEST=45 # Seconds. Ads and clips below this are not looked up.
 class Panel:
     def __init__(self):
         self.library=Library();self.catalog=Catalog(DATA/'Lyrics');self.setlists=Setlists(DATA/'Setlists')
-        self.spectrum=Spectrum();self.beat=Beat();self.hits=Hits();self.shape=Shape();self.heavy=.35;self.weighed=0;self.voice=Voice();self.sung=0
+        self.spectrum=Spectrum();self.beat=Beat();self.hits=Hits();self.shape=Shape();self.heavy=.35;self.weighed=0;self.force=Force();self.degree=Level();self.power=.35;self.tuned=['',0.,False,0.];self.voice=Voice();self.sung=0;self.moments=Moments();self.told=0;self.band=Band();self.played=0;self.worded=-9
         self.busy=self.heard=self.since=0;self.sounding=0;self.plays=0;self.pcmood=Mood()
         self.styles=Styles();self.genres=Genres(DATA/'genres.json');self.mood=Mood()
         self.director=Director();self.loudness=Loudness();self.melody=Melody();self.switches=Switches();self.move=''
+        self.rest=Rest((LIB,DATA/'Lyrics'),load,billing)
         self.asked=[]
         self.shown=0;self.drawn=0;self.enter=None # Seconds the title was visible, and when it came.
         self.vid='';self.page=0;self.version=None
@@ -202,24 +206,34 @@ class Panel:
         self.tip=text;self.until=time.monotonic()+2.6
     def known(self,name):return bool(self.genres.known.get(name))
     def mode(self,what):
-        """'auto', 'on' or 'off' for 'animate' and 'visual'."""
+        """'auto', 'on' or 'off' for 'visual', 'auto' or one of LEVELS for 'animate'."""
         found=self.prefs.get(what,'auto')
-        return found if found in ('auto','on','off') else 'auto'
+        if what=='animate':found=dict(off='lowest',on='medium').get(found,found) # As saved by older versions.
+        return found if found in (('auto',*LEVELS) if what=='animate' else ('auto','on','off')) else 'auto'
+    def level(self):
+        """How much moves now: a place in LEVELS."""
+        mode=self.mode('animate')
+        if mode!='auto':return LEVELS.index(mode)
+        # A quiet verse goes two steps down: to Low in a hard song, and to Lowest in a soft one.
+        return self.degree.now if self.switches.animated else max(0,self.degree.now-2)
     def on(self,what):
+        if what=='animate':return self.level()>0
         mode=self.mode(what)
-        return mode=='on' or mode=='auto' and (self.switches.animated if what=='animate' else self.switches.visual)
+        return mode=='on' or mode=='auto' and self.switches.visual
     def command(self,cmd,d):
         if cmd in ('toggle','next','previous'):return order(do=cmd)
         if cmd.startswith('seek '):
             if d and d['seek']:order(do='seek',at=min(float(cmd[5:]),max(0,d['duration']-.2)))
             else:self.message('This player does not allow jumping')
             return
-        if cmd in ('motion','visual'):
-            # Auto follows the song. The user's own choice always wins.
-            what='animate' if cmd=='motion' else 'visual'
-            mode=self.prefs[what]=dict(auto='off',off='on',on='auto')[self.mode(what)]
-            names=dict(auto='Auto, follows the song',off='Reduced' if cmd=='motion' else 'Off',on='On')
-            self.message(('Animation' if cmd=='motion' else 'Visualizer')+'  ·  '+names[mode])
+        if cmd in ('motion','visual') or cmd.startswith('level '):
+            # Auto follows the song. The user's own choice always wins. "motion" goes on to the next level.
+            what,all_='visual',('auto','off','on')
+            if cmd!='visual':what,all_='animate',('auto',*LEVELS)
+            mode=cmd[6:] if cmd.startswith('level ') else all_[(all_.index(self.mode(what))+1)%len(all_)]
+            if mode not in all_:return
+            self.prefs[what]=mode
+            self.message(('Visualizer' if what=='visual' else 'Animation')+'  ·  '+('Auto, follows the song' if mode=='auto' else mode.capitalize()))
         elif cmd=='shuffle':self.styles.next();self.prefs['style']=0
         elif cmd.startswith('style '):self.prefs['style']=int(cmd[6:]);self.styles.pick(self.prefs['style'])
         elif cmd.startswith('move '):
@@ -228,6 +242,9 @@ class Panel:
             _,name,how=cmd.split()
             if name=='all' and how=='auto':self.prefs.pop('knobs',None)
             elif name in KNOBS:turn(self.prefs,name,how,self.shape.at_knob.get(name,0))
+        elif cmd=='band':
+            self.prefs['band']=not self.prefs.get('band',True)
+            self.message('Instruments '+('on' if self.prefs['band'] else 'off'))
         elif cmd=='catalog':
             self.prefs['catalog']=not self.prefs.get('catalog',True)
             self.message('Online lyrics on' if self.prefs['catalog'] else 'Online lyrics off')
@@ -280,7 +297,7 @@ class Panel:
             self.heard=now
         # A short beep is not music. A short silence is not the end of it.
         if not self.sounding and self.heard==now and now-self.since>1:
-            self.sounding=now;self.plays+=1;self.pcmood.reset()
+            self.sounding=now;self.plays+=1;self.pcmood.reset();self.force.reset()
         elif self.sounding and now-self.heard>4:self.sounding=0
         return (bands or [0]*24) if self.sounding else None
     def billed(self,d):return billing(d['title'],self.lyrics.artist,lambda name:self.known(canonical(name)))
@@ -314,7 +331,7 @@ class Panel:
         if row[10]=='AUDIO':
             self.pcmood.hear(row[14:38]);self.drawn=now
             self.switches.animated=self.switches.visual=True # Nothing but the visualizer is on stage.
-            style=self.styles.choose(None if d else dict(video='pc%d'%self.plays,ad=False),None,self.pcmood.tags(),now)
+            style=self.styles.choose(None if d else dict(video='pc%d'%self.plays,ad=False),None,self.pcmood.tags(),now,self.force.gentle(0))
             return pack(style,row,Lyrics(),now-self.sounding,1,self.tip if now<self.until else '','your choice' if self.styles.fixed else '')
         playing=bool(d and d['running'])
         pos=positions(d,time.time()) if d else 0
@@ -341,7 +358,8 @@ class Panel:
         # The title keeps its place in time, also when lyrics are found while it is on stage.
         if playing and row[10] in ('VIDEO','BREAK') and not row[3].startswith('·'):
             self.enter=pos if self.enter is None else min(self.enter,pos)
-        style=self.styles.choose(d,tags,self.mood.tags(),now if playing else None)
+        calm=self.force.gentle(self.tender(d))
+        style=self.styles.choose(d,tags,self.mood.tags(),now if playing else None,calm)
         if self.prefs.get('style') and not self.styles.fixed:
             self.prefs['style']=0;put(self.settings,json.dumps(self.prefs))
         singing=bool(self.lyrics.cues) and row[10] in ('WORD','LINE')
@@ -355,32 +373,88 @@ class Panel:
             else:self.switches.animated=self.switches.visual=True
             row[13]=whole[13]=int(self.on('animate'))
         if not self.move and singing:
-            self.move=self.director.choose(self.lyrics,i,STYLES[style]['move'],self.loudness.rank())
+            self.move=self.direct(i,STYLES[style]['move'],calm)
         return pack(style,row,self.lyrics,pos,d['rate'] if playing else 0,caption,label,leave,self.enter or 0,not row[13],artist)
-    def weight(self,d,now):
-        """How heavy this music is, 0.3 to 1: from the genre, else from the sound. It glides, so nothing jumps."""
+    def direct(self,i,own,calm):
+        """The move for line i, as strong as the level."""
+        level=self.level();loud=self.loudness.rank()
+        if level<2 or level<3 and self.mode('animate')=='auto' and calm:own,calm='flow' if FAMILY.get(own)=='hard' else own,True
+        else:calm=False
+        if level>2:own='pulse'
+        return self.director.choose(self.lyrics,i,own,2 if level==4 else loud,calm)
+    def tender(self,d):
+        """How much the lyrics are those of a ballad, 0 to 1."""
+        if not d or self.sounding or not self.lyrics.cues:return 0
+        self.director.use(self.lyrics)
+        return self.director.tender
+    def weight(self,d,now,bands):
+        """How heavy this music is, 0.3 to 1: from the genre, else from the sound. It glides, so nothing jumps.
+        The genre belongs to the artist. A band that is known for metal plays soft songs too, so the song itself decides."""
+        self.force.hear(bands,now)
         tags=None
         if d and not self.sounding:
             artist=self.billed(d)[0]
             tags=self.genres.known.get(canonical(artist)) if artist else None
         want=heaviness(tags or (self.pcmood if self.sounding else self.mood).tags())
-        # Some styles are made to hit hard, whatever is playing.
-        want=max(want,float(STYLES[self.styles.style].get('punch',0)))
-        self.heavy+=(want-self.heavy)*min(1,max(0,now-self.weighed)/1.5);self.weighed=now
-        return self.heavy
+        if self.force.now is not None:want=.3+(want-.3)*self.force.now*(1-.7*self.tender(d))
+        # Some styles are made to hit hard. They do, whatever is playing, when the user picked one.
+        if self.styles.fixed:want=max(want,float(STYLES[self.styles.style].get('punch',0)))
+        step=max(0,now-self.weighed);self.weighed=now
+        self.heavy+=(want-self.heavy)*min(1,step/1.5)
+        self.degree.hear(self.heavy,self.loudness.rank()>0 or self.chorus(d),self.hits.drops,now,
+            self.force.calm is not None or self.tuned[1]>2 and not self.tuned[2])
+        # At a level that the user picked everything is as strong as that. Auto goes with the song, and over the top in Hardcore.
+        mode=self.mode('animate')
+        level=self.level()
+        want=STRENGTH[level] if mode!='auto' else self.heavy*1.3 if level==4 else min(self.heavy,STRENGTH[level]+.12)
+        self.power+=(want-self.power)*min(1,step/.5)
+        return self.power
     def impact(self,d,now,row):
         """Shape the levels in this row for the page, and return what else it needs to hit hard."""
-        self.shape.set(self.prefs,self.weight(d,now))
+        self.shape.set(self.prefs,self.weight(d,now,row[14:38]))
         row[14:38]=self.shape.apply(row[14:38],now)
         h=self.hits;up,down=speeds(self.shape.at_knob['speed'])
         return [round(self.shape.at_knob['impact']/100,2),h.kick.n,h.kick.strength,h.snare.n,h.snare.strength,h.drops,round(up,3),round(down,3),self.shape.text()]
+    def tuning(self,d,now):
+        """1 while Nadi still listens to find out what a new song is like, 2 when it knows, 0 when there is nothing to hear."""
+        key='pc%d'%self.plays if self.sounding else d['video'] if d and d['running'] and not d['ad'] else ''
+        if not key:self.tuned[3]=now;return 0
+        if key!=self.tuned[0]:self.tuned=[key,0.,False,now]
+        t=self.tuned;t[1]+=min(.2,max(0,now-t[3]));t[3]=now;t[2]=t[2] or self.spec>now or bool(self.sounding)
+        # Shorter than this would be a flicker. Something that is too quiet to judge must not turn for ever.
+        if t[1]<20 and (t[1]<2 or self.force.calm is None or self.styles.waiting):return int(t[2])
+        return 2
+    def moment(self,d,now,row):
+        """Long screams and solos in this row, for the page. See moments.py."""
+        lead=getattr(self.spectrum,'lead',None);m=self.moments
+        if lead and lead[0]!=self.told and now-lead[0]<.3 and (self.sounding or d and d['running']):
+            self.told=lead[0];words=row[10] in ('WORD','LINE')
+            if words and self.lyrics.cues:
+                # Many files have no empty line before a solo. Long after the last word of a line nobody sings either.
+                at=self.song_time(positions(d,time.time()),d) or 0
+                c=self.lyrics.cues[max(0,bisect.bisect_right(self.lyrics.times,at)-1)]
+                last=c.words[-1][0] if c.words else c.start+min(4,.35+.075*len(c.text))
+                words=at<last+5 or m.cry>.1 # A scream may last as long as it likes.
+            if words:self.worded=now
+            # The voice often holds on after the line has ended. That is still the same scream, and no solo yet.
+            else:words=m.cry>.1 or m.since is not None and m.since<self.worded and now-self.worded<1.5
+            m.hear(lead[0],*lead[1:],words,not words)
+        elif not lead or now-lead[0]>.5:m.reset()
+        return m.fields()
+    def instruments(self,d,now):
+        """What the drums, the bass and the guitar or piano do now, for the page. See band.py. Nothing when the user turned them off."""
+        if not hasattr(self.spectrum,'band'):return False # A phone does not listen.
+        heard=self.spectrum.band
+        if heard and heard[0]!=self.played and now-heard[0]<.3 and (self.sounding or d and d['running']):self.played=heard[0];self.band.hear(*heard)
+        elif not heard or now-heard[0]>.5 or not (self.sounding or d and d['running']):self.band.reset()
+        return self.band.fields() if self.prefs.get('band',True) else None
     def draw(self,d,now):
         motion=int(self.on('animate'))
         bands=self.spectrum.levels(now)
         sound=self.listen(d,bands,now)
         key=d['video'] if d else ''
         if self.vid!=key:
-            self.mood.reset();self.loudness.reset();self.melody.reset();self.switches.reset();self.voice.reset()
+            self.mood.reset();self.force.reset();self.degree.reset();self.tuned=['',0.,False,now];self.loudness.reset();self.melody.reset();self.switches.reset();self.voice.reset();self.moments.reset();self.band.reset()
             self.vid=key;self.version=None;self.shown=0;self.enter=None;self.page=0;self.spec=0;self.lyrics=Lyrics();self.switched=now
         if sound:
             self.beat.hear(sound,'PC',now);self.hits.hear(sound,now)
@@ -424,9 +498,12 @@ class Panel:
         row+=self.scene(d,now,row)
         row+=[self.beat.n,self.beat.strength,self.prefs.get('move','auto'),self.move,self.chorus(d),round(self.melody.note,2),round(self.melody.swell,2),
             int(self.on('visual')),self.mode('animate'),self.mode('visual')]
-        row+=self.impact(d,now,row)
+        moment=self.moment(d,now,row);row+=self.impact(d,now,row)
         artist,track=self.billed(d) if d else ('','')
-        return dict(row=row,place='%d / %d'%(d['place']+1,d['count']) if d and d.get('whole') else '',artist=artist,track=track,paused=not (d and d['running']) and not self.sounding,duration=(d.get('whole') or d)['duration'] if d else 0,
+        whole=(d.get('whole') or d) if d else None
+        idle=self.rest.hear(d,whole['duration']-positions(whole,time.time()) if whole and whole['duration'] else None,self.sounding,(artist,track),now)
+        closing=[w[:1]+w[3:] for w in headline(self.styles.style,*self.rest.title[::-1])] if self.rest.closing else []
+        return dict(idle=idle,closing=closing,quote=self.rest.quote,row=row,moment=moment,band=self.instruments(d,now),tuning=self.tuning(d,now),level=self.level(),place='%d / %d'%(d['place']+1,d['count']) if d and d.get('whole') else '',artist=artist,track=track,paused=not (d and d['running']) and not self.sounding,duration=(d.get('whole') or d)['duration'] if d else 0,
             seek=bool(d and d['seek']),online=self.prefs.get('catalog',True),fixed=self.styles.style+1 if self.styles.fixed else 0)
 
 class Inbox:
@@ -462,6 +539,7 @@ def serve():
         time.sleep(.033 if d and d['running'] or panel.sounding else .08)
     panel.spectrum.stop()
     server.closing=True
+    server.shutdown() # Its thread must be done before Python ends, or that ends in a crash.
     server.server_close()
 
 if __name__=='__main__':

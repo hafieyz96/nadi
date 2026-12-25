@@ -18,7 +18,7 @@ using Microsoft.Win32;
 using Windows.Media.Control;
 [assembly: System.Reflection.AssemblyTitle("Nadi")]
 [assembly: System.Reflection.AssemblyProduct("Nadi")]
-[assembly: System.Reflection.AssemblyVersion("1.0.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
 
 static class Win {
     [StructLayout(LayoutKind.Sequential)] public struct Blur { public int flags; public bool on; public IntPtr region; public bool max; }

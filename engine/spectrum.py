@@ -1,11 +1,12 @@
 """Frequency levels of what this PC plays. Spectrum.exe listens, and nothing is saved."""
 import os, subprocess, sys, threading, time
 from pathlib import Path
+from band import FIELDS
 
 EXE=Path(sys.executable).parent.parent/"Spectrum.exe" if getattr(sys,"frozen",False) else Path(__file__).parent.parent/"dist/Nadi/Spectrum.exe"
 class Spectrum:
     def __init__(self):
-        self.proc=None;self.reading=None;self.next_try=0;self.voice=None
+        self.proc=None;self.reading=None;self.next_try=0;self.voice=self.lead=self.band=None
     def stop(self):
         proc,self.proc=self.proc,None
         if proc is not None and proc.poll() is None:
@@ -18,8 +19,10 @@ class Spectrum:
                 if proc is not self.proc:break
                 try:values=list(map(int,line.split(b',')))
                 except ValueError:continue
-                if len(values)==25 and all(0<=v<=255 for v in values[:24]):
+                if len(values)==27+FIELDS and all(0<=v<=255 for v in values[:24]):
                     self.voice=(time.monotonic(),values[24]) # For voice.py, every report once.
+                    self.lead=(self.voice[0],*values[24:27]) # The voice, the leading tone and how clear it is, for moments.py.
+                    self.band=(self.voice[0],values[27:]) # The instruments, for band.py.
                     self.reading=(proc,self.voice[0],values[:24])
     def start(self):
         self.proc=subprocess.Popen([str(EXE),'all',str(os.getpid())],

@@ -12,11 +12,25 @@ Lyrics that move with your music, on Windows. Nadi follows whatever plays on the
 - **Desktop**: only the words, on your wallpaper and below your windows. Clicks go through them. Right-click the Nadi icon near the clock to move them or go back.
 - **Cinema**: a full screen lyric video. `Esc` leaves it.
 
-There are 23 styles and 18 ways for the words to move. *Auto* picks what suits the song. Keys: `Space` play or pause, `S` style, `V` visualizer, `A` animation, `K` knobs, `F` cinema, arrows jump 5 seconds.
+There are 23 styles and 18 ways for the words to move. *Auto* picks what suits the song. *Visualizer* and *Animation* have their own buttons at the bottom. Animation has five levels, Lowest, Low, Medium, Hard and Hardcore, for how much the words and the picture move. On Auto it goes up and down with the song, and the button shows the level of this moment. Keys: `Space` play or pause, `S` style, `V` visualizer, `A` animation, `B` instruments, `K` knobs, `F` cinema, arrows jump 5 seconds.
 
 ## Impact and knobs
 
-Nadi hears the kick, the snare and the moment the band comes in. In heavy songs the picture jumps, shakes and sends out rings on every hit; calm songs stay calm. *Visualizer knobs* has Impact, Bass, Mid, Treble, Sensitivity and Speed. All are on Auto until you turn them, and they change the picture only, never the sound.
+Nadi hears the kick, the snare and the moment the band comes in. In heavy songs the picture jumps, shakes and sends out rings on every hit; calm songs stay calm. The song itself decides that, not only what its artist is known for: a soft song of a metal band gets a soft look and gentle moves, and slow, sad lyrics keep slow rock from being hammered. After a change of song a small ring turns at the top right while Nadi listens, for 5 to 12 seconds; it closes when the song is known. *Visualizer knobs* has Impact, Bass, Mid, Treble, Sensitivity and Speed. All are on Auto until you turn them, and they change the picture only, never the sound.
+
+## Screams and solos
+
+Nadi also hears when a voice holds a long scream or note, and when an instrument plays a solo. A held word comes to the front alone, and its letters stretch for as long as the voice lasts. In a solo a light flies in front of the camera: it rises and falls with the notes, and a note that is held opens it up. *Animation: Reduced* turns the scream off, *Visualizer: Off* the solo.
+
+## When nothing plays
+
+A paused line goes out of focus and keeps breathing until you play again. When a song ends, its last words or its title fall apart into lights that stay in the colours of that song, and the title of the next song is made of them again. After a minute and a half Nadi shows a line of a song that you played before, from the lyric files on your PC. After ten minutes the stage gets dark and slow. On the desktop only one small light stays. *Animation: Lowest* fades instead.
+
+## Instruments
+
+Above the words stands the band: a bass on the left, the drums in the middle, and a guitar or a piano on the right. Each one comes when Nadi hears it and goes when it rests. Kick, snare and cymbals light up when they are hit, and the strings and keys show the note that is played. This is apart from the visualizer: turn it on or off with *Instruments* or `B`.
+
+Nadi hears the finished mix, not each instrument alone, so it guesses. In tests with ten songs drums, bass and guitar came in at the right moment. Snares are often missed behind a wall of guitars, a synthesizer can pass for a guitar, and a clean guitar and a piano are sometimes mixed up. Other instruments, such as violins, are not told apart.
 
 ## Timing of the lyrics
 
@@ -36,7 +50,7 @@ Nadi draws its own window with WebView2, a Windows component that is part of Win
 
 ## What it sends
 
-The artist and title of the song go to [LRCLIB](https://lrclib.net), and to NetEase Cloud Music when LRCLIB has no timed lyrics. The artist goes to [MusicBrainz](https://musicbrainz.org) to choose a style. For a video of ten minutes or more whose title speaks of music, the title and channel go to YouTube to find its song list, and the names in that list are looked up like any other song. Turn this off with *Find lyrics online*. Nadi listens to how loud the PC is in 24 ranges of notes and in the middle of the stereo picture, and saves no sound.
+The artist and title of the song go to [LRCLIB](https://lrclib.net), and to NetEase Cloud Music when LRCLIB has no timed lyrics. The artist goes to [MusicBrainz](https://musicbrainz.org) to choose a style. For a video of ten minutes or more whose title speaks of music, the title and channel go to YouTube to find its song list, and the names in that list are looked up like any other song. Turn this off with *Find lyrics online*. Nadi listens to how loud the PC is in 24 ranges of notes and in the middle of the stereo picture, to the pitch of the leading tone, and to the hits and notes of the instruments, and saves no sound.
 
 Browser videos whose title has no artist are looked up only when something says that they are music.
 
@@ -67,6 +81,7 @@ Expand-Archive build\wv2.zip build\nuget\wv2
 |---|---|
 | `host/Nadi.cs` | The window, the tray icon, and what Windows plays |
 | `host/Spectrum.cs` | Listens to the sound of the PC for the visualizer |
+| `host/Band.cs` | Hears the drums, the bass and the guitar in the mix |
 | `engine/` | Finds lyrics, times the words, chooses style and motion |
 | `web/app.html` | Draws everything |
 

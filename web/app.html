@@ -10,7 +10,7 @@ body.light{--ink:44,34,38;--back:255,250,240}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block;will-change:transform}
 #head,#dock,#sheet{transition:opacity .35s,transform .35s}
 .off{opacity:0!important;pointer-events:none!important}
-#head{position:absolute;left:24px;right:70px;top:18px;pointer-events:none}
+#head{position:absolute;left:24px;right:94px;top:18px;pointer-events:none}
 #title{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #artist,#note{opacity:.75;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #hello{position:absolute;inset:0 0 40px;display:grid;place-content:center;text-align:center;pointer-events:none}
@@ -27,6 +27,10 @@ button:hover{background:rgba(var(--ink),.14)}
 #bar::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,rgb(var(--accent)) var(--p,0%),rgba(var(--ink),.22) var(--p,0%))}
 #bar::-webkit-slider-thumb{appearance:none;width:12px;height:12px;margin-top:-4px;border-radius:50%;background:rgb(var(--ink))}
 #bar:disabled{cursor:default}#bar:disabled::-webkit-slider-thumb{opacity:0}
+.state{display:flex;align-items:center;gap:6px;font-size:12px}.state svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#clock,.row button{white-space:nowrap}.widget .row{gap:2px}.widget .row button{min-width:34px;padding:0 7px}.widget .row #play{min-width:42px}.widget .row #delay{min-width:60px}.widget .state{gap:5px}
+.state span{min-width:24px;text-align:left}.state.auto{position:relative}.state.auto span{padding-top:10px;line-height:14px}.state.auto::after{content:"AUTO";position:absolute;left:31px;top:5px;font-size:8.5px;font-weight:600;letter-spacing:.09em;opacity:.8}#motion span{min-width:52px}
+.state.no svg{opacity:.4}.state.no span{opacity:.6}
 #hide{position:absolute;right:14px;top:12px}
 #sheet{position:absolute;right:20px;bottom:88px;width:270px;padding:12px;border-radius:16px;background:rgba(18,16,24,.96);color:#fff;--ink:255,255,255;box-shadow:0 10px 34px #0008}
 #sheet button{display:flex;align-items:center;justify-content:space-between;width:100%;height:36px;padding:0 10px;box-sizing:border-box}
@@ -35,14 +39,21 @@ button:hover{background:rgba(var(--ink),.14)}
 #list{display:grid;grid-template-columns:1fr 1fr;gap:1px 2px;margin-top:4px;max-height:calc(100vh - 164px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#fff5 transparent}
 #list button{justify-content:flex-start;gap:9px;height:25px;padding:0 9px;border-radius:8px;white-space:nowrap}
 #list button[aria-checked=true]{background:rgb(var(--accent));color:#120d10;font-weight:600}
+#list.one{grid-template-columns:1fr}#list button.now{box-shadow:inset 0 0 0 1.5px rgb(var(--accent))}
 #list i{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:0 0 0 1px #0005}
 #list[hidden],#knobs[hidden]{display:none}#knobs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 2px;margin-top:2px}
 .knob{text-align:center;font-size:12px;cursor:ns-resize;touch-action:none;border-radius:10px;padding:2px 0 3px}.knob svg{display:block;margin:1px auto 0}.knob span{opacity:.8}
 .knob .on,.knob .tip{stroke:#fff}.knob.auto .on{stroke:rgb(var(--accent))}
 #sheet .knob button{display:block;width:62px;min-width:0;height:21px;padding:0;margin:0 auto;border-radius:7px;font-size:12px;background:#fff2}#sheet .knob.auto button{background:rgb(var(--accent));color:#120d10;font-weight:600}
 .widget .cine,.cinema .wid{display:none!important}
-.cinema #head{left:3vw;top:4vh}.cinema #title{font-size:clamp(18px,1.7vw,34px)}.cinema #artist,.cinema #note{font-size:clamp(13px,1vw,20px)}
+.cinema #head{left:3vw;right:calc(3vw + 50px);top:4vh}.cinema #title{font-size:clamp(18px,1.7vw,34px)}.cinema #artist,.cinema #note{font-size:clamp(13px,1vw,20px)}
 .cinema #dock{padding:60px 3vw 3vh}.cinema #sheet{right:3vw;bottom:calc(3vh + 90px)}
+#tuning{position:absolute;right:22px;top:20px;width:20px;height:20px;pointer-events:none;transition:opacity .5s,transform .35s}
+#tuning svg{display:block;width:100%;height:100%;overflow:visible;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 3px rgba(var(--back),.55))}
+#tuning .way{stroke:rgba(var(--ink),.2)}#tuning .run{stroke:rgb(var(--accent));stroke-dasharray:26 74;transform-origin:50% 50%;animation:turn 1.1s linear infinite;transition:stroke-dasharray .45s}
+#tuning .tick{stroke:rgb(var(--ink));stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .35s .25s}
+#tuning.known .run{stroke-dasharray:100 0}#tuning.known .tick{stroke-dashoffset:0}@keyframes turn{to{transform:rotate(1turn)}}#tuning.off .run{animation-play-state:paused}
+.widget #hide:not(.off)~#tuning{transform:translateX(-42px)}.cinema #tuning{right:3vw;top:4vh;width:clamp(24px,1.7vw,34px);height:clamp(24px,1.7vw,34px)}.desktop #tuning{right:3vw;top:4vh;width:30px;height:30px}
 .desktop #dock,.desktop #sheet,.desktop #hide,.desktop #hello{display:none}
 .desktop #head{left:10%;right:10%;top:auto;bottom:3%;text-align:center;text-shadow:0 1px 4px #000,0 0 12px #000a}
 #place{display:none}.moving #place{display:grid;place-content:end center;position:absolute;inset:4px;border:2px dashed #fff;border-radius:20px;background:#0007;cursor:move;padding-bottom:18px}
@@ -52,12 +63,13 @@ button:hover{background:rgba(var(--ink),.14)}
 <div id="hello" class="off"><b>Play a song</b><span>Nadi follows YouTube, Spotify and other players on this PC</span></div>
 <div id="head"><div id="title"></div><div id="artist"></div><div id="note" role="status"></div></div>
 <button id="hide" class="i wid" title="Hide. Nadi stays near the clock" aria-label="Hide">&#xE921;</button>
+<div id="tuning" class="off" role="img" aria-label="Listening to this song"><svg viewBox="0 0 24 24"><circle class="way" cx="12" cy="12" r="10"/><circle class="run" cx="12" cy="12" r="10" pathLength="100"/><path class="tick" d="M7.6 12.4l3 3 5.8-6.2" pathLength="100"/></svg></div>
 <div id="dock"><input id="bar" type="range" min="0" max="1000" value="0" aria-label="Time in the song">
 <div class="row"><button id="previous" class="i" title="Previous" aria-label="Previous">&#xE892;</button><button id="play" class="i" title="Play or pause (Space)" aria-label="Play or pause">&#xE768;</button><button id="next" class="i" title="Next" aria-label="Next">&#xE893;</button><span id="clock"></span>
 <span class="gap"></span><button id="minus" title="Lyrics earlier" aria-label="Lyrics earlier">−</button><button id="delay" title="Timing of the lyrics. Auto follows the voice. Click for Auto, or for no change">+0 ms</button><button id="plus" title="Lyrics later" aria-label="Lyrics later">+</button>
-<span class="gap"></span><button id="shuffle" class="i" title="Another style (S)" aria-label="Another style">&#xE8B1;</button><button id="more" class="i" title="Look" aria-label="Look" aria-expanded="false" aria-controls="sheet">&#xE9E9;</button><button id="desk" class="i wid" title="Lyrics on the desktop" aria-label="Lyrics on the desktop">&#xE7F4;</button><button id="cine" class="i wid" title="Cinema (F)" aria-label="Cinema">&#xE740;</button><button id="leave" class="i cine" title="Leave cinema (Esc)" aria-label="Leave cinema">&#xE73F;</button></div></div>
+<span class="gap"></span><button id="visual" class="state"><svg viewBox="0 0 20 20"><path d="M3 8.500v3M6.500 5.500v9M10 2.500v15M13.500 6v8M17 8.500v3"/></svg><span></span></button><button id="motion" class="state"><svg viewBox="0 0 20 20"><path d="M8 16l4.750-12L17.500 16M9.700 12h6.100M1.500 6.500h5M3 10.500h3.200M1.500 14.500h3.200"/></svg><span></span></button><button id="shuffle" class="i" title="Another style (S)" aria-label="Another style">&#xE8B1;</button><button id="more" class="i" title="Look" aria-label="Look" aria-expanded="false" aria-controls="sheet">&#xE9E9;</button><button id="desk" class="i wid" title="Lyrics on the desktop" aria-label="Lyrics on the desktop">&#xE7F4;</button><button id="cine" class="i wid" title="Cinema (F)" aria-label="Cinema">&#xE740;</button><button id="leave" class="i cine" title="Leave cinema (Esc)" aria-label="Leave cinema">&#xE73F;</button></div></div>
 <div id="sheet" class="off" inert><div id="main"><button id="pick" aria-haspopup="true"><span>Style</span><span></span></button><button id="move" aria-haspopup="true"><span>Lyric motion</span><span></span></button>
-<button id="visual"><span>Visualizer</span><span></span></button><button id="tune" aria-haspopup="true" title="Impact, bass, mid, treble, sensitivity and speed (K)"><span>Visualizer knobs</span><span></span></button><button id="motion"><span>Animation</span><span></span></button><button id="catalog"><span>Find lyrics online</span><span></span></button><button id="top" class="wid"><span>Always on top</span><span></span></button></div>
+<button id="tune" aria-haspopup="true" title="Impact, bass, mid, treble, sensitivity and speed (K)"><span>Visualizer knobs</span><span></span></button><button id="band" title="Drums, bass, guitar and piano above the words (B)"><span>Instruments</span><span></span></button><button id="catalog"><span>Find lyrics online</span><span></span></button><button id="top" class="wid"><span>Always on top</span><span></span></button></div>
 <div id="choose" hidden><button id="up" aria-label="Back"><span><i class="i">&#xE76B;</i><b></b></span></button><div id="list" role="radiogroup"></div><div id="knobs" role="group" aria-label="Visualizer knobs"></div></div></div>
 <div id="place"><button id="done">Done</button></div>
 <script>
@@ -74,8 +86,10 @@ fetch('/styles.txt').then(r=>r.text()).then(t=>{
   relook();
 });
 let W=0,H=0,K=1,Z=1,layer=document.createElement('canvas'),lg=layer.getContext('2d');
-function size(){const r=innerWidth<1920?devicePixelRatio||1:1;W=cv.width=layer.width=max(1,Math.round(innerWidth*r));H=cv.height=layer.height=max(1,Math.round(innerHeight*r));K=min(W/696,H/345);Z=H/1080;sprites.clear()}
+function size(){const r=innerWidth<1920?devicePixelRatio||1:1;W=cv.width=layer.width=max(1,Math.round(innerWidth*r));H=cv.height=layer.height=max(1,Math.round(innerHeight*r));K=min(W/696,H/345);Z=H/1080;sprites.clear();if(st&&(way||apart)){plate_=false;way=st.idle==='end'?1:0;apart=1}}
 const sprites=new Map();
+const CALM=[0,0,0,.5,0,0]; // See moments.py
+const LEVELS='lowest low medium hard hardcore'.split(' '),DRIVE=[.5,.5,1,1.4,2.3];let drive=1; // How far everything moves at each level of Animation
 let st=null,est=0,amb=0,kick=0,beats=null,flash=0,flashAt=-9,energy=.5,levels=new Float32Array(24),tick=performance.now(),heard=0;
 const MODERN='flow,focus,pulse,rise,wave,float,drift'; // Words fly in out of focus, land with the voice and then stand still.
 let old=null,oldAt=-9,lineKey='',lineAt=0,songKey='',shown=performance.now(),styleNow=0;
@@ -92,9 +106,17 @@ events.onmessage=e=>{
   const m=JSON.parse(e.data);
   const r=m.row,k=r.slice(38),n=k[7],words=[];
   for(let i=0;i<n;i++){const j=8+i*8;words.push({t:k[j],x:k[j+1],y:k[j+2],pt:k[j+3],at:k[j+4],row:k[j+5],sing:k[j+6],till:k[j+7]})}
-  take({style:k[0],name:k[1],pos:k[2],rate:k[3],end:k[4],caption:k[5],kind:k[6],words,mode:r[10],status:r[0],title:r[1],clock:r[8],along:r[9],bands:r.slice(14,38),motion:!!r[13],beat:k[8+n*8],strength:k[9+n*8],move:k[10+n*8],play:k[11+n*8],chorus:k[12+n*8],note:k[13+n*8],swell:k[14+n*8],visual:!!k[15+n*8],animate:k[16+n*8],viz:k[17+n*8],impact:k[18+n*8],kicks:k[19+n*8],kickPower:k[20+n*8],snares:k[21+n*8],snarePower:k[22+n*8],drops:k[23+n*8],up:k[24+n*8],down:k[25+n*8],knobs:k[26+n*8],along:r[9],delay:r[11],title:m.track||r[1],artist:m.artist,place:m.place,paused:m.paused,duration:m.duration,seek:m.seek,online:m.online,fixed:m.fixed});
+  take({style:k[0],name:k[1],pos:k[2],rate:k[3],end:k[4],caption:k[5],kind:k[6],words,mode:r[10],status:r[0],title:r[1],clock:r[8],along:r[9],bands:r.slice(14,38),motion:!!r[13],beat:k[8+n*8],strength:k[9+n*8],move:k[10+n*8],play:k[11+n*8],chorus:k[12+n*8],note:k[13+n*8],swell:k[14+n*8],visual:!!k[15+n*8],animate:k[16+n*8],viz:k[17+n*8],impact:k[18+n*8],kicks:k[19+n*8],kickPower:k[20+n*8],snares:k[21+n*8],snarePower:k[22+n*8],drops:k[23+n*8],up:k[24+n*8],down:k[25+n*8],knobs:k[26+n*8],along:r[9],delay:r[11],title:m.track||r[1],artist:m.artist,place:m.place,paused:m.paused,duration:m.duration,seek:m.seek,online:m.online,fixed:m.fixed,moment:m.moment||CALM,band:m.band,tuning:m.tuning||0,level:m.level??2,idle:m.idle||'',closing:m.closing||[],quote:m.quote||null});
 };
+let last=null,lastAt=-9e9; // The line that was sung last
 function take(next){
+  // While a note is held its word stays, also when the lyrics say that the line is over.
+  if(next.words.length&&/WORD|LINE/.test(next.mode)){last=next;lastAt=performance.now();if(next.moment[0]>.1)next.end=max(next.end,next.pos+1)}
+  else if(next.moment[0]>.1&&next.mode==='BREAK'&&last&&last.title===next.title&&(cry>.1||performance.now()-lastAt<2500))
+    next={...next,words:last.words,mode:last.mode,kind:last.kind,play:last.play,end:next.pos+1};
+  const was=st?.idle??null;if(next.idle!==was)turnTo(next);if(next.quote&&next.quote[0]!==quote?.[0]){quote=next.quote;quoteAt=performance.now()}
+  if(next.idle==='end')next.words=[];if(next.rate&&next.mode!=='AUDIO')played=true; // Any other sound of the PC is no song.
+  
   const key=next.mode+'|'+words_(next);
   if(key!==lineKey){
     // Lines drift away behind the new one. Quick single words do not: that would be a mess.
@@ -104,7 +126,8 @@ function take(next){
   }
   if(next.style!==styleNow){styleNow=next.style;old=null;bits.length=0;show=lastShow=-1;showT=9}
   if(songKey!==next.title){songKey=next.title;if(songKey)reveal()}
-  st=next;heard=performance.now();
+  if(next.idle==='end')old=null; // Its words fall apart instead, see below.
+  st=next;heard=performance.now();if(way<0&&!plate_)gather();
 }
 const words_=s=>s.words.map(w=>w.t+w.at).join(' ');
 function act(what){fetch('/act',{method:'POST',headers:{'X-Nadi':'1'},body:what}).catch(()=>{})}
@@ -121,16 +144,16 @@ window.chrome?.webview?.addEventListener('message',e=>setView(e.data));
 const MOVES='flow focus pulse rise wave float drift shake hop glitch liquid slam stamp swing pop zoom step type'.split(' '),name_=m=>m[0].toUpperCase()+m.slice(1);let listing='';
 function choices(what){
   listing=what;$('main').hidden=!!what;$('choose').hidden=!what;if(!what)return;
-  $('up').querySelector('b').textContent=what==='style'?'Style':what==='move'?'Lyric motion':'Visualizer knobs';$('list').hidden=what==='knobs';$('knobs').hidden=what!=='knobs';
+  $('up').querySelector('b').textContent=what==='style'?'Style':what==='move'?'Lyric motion':what==='level'?'Animation':'Visualizer knobs';$('list').hidden=what==='knobs';$('list').classList.toggle('one',what==='level');$('knobs').hidden=what!=='knobs';
   if(what==='knobs'){turned();return $('up').focus({focusVisible:false})}
-  const all=what==='style'?STAGE.map((l,i)=>l?[i,l.name,`linear-gradient(135deg,rgb(${l.accent}) 50%,rgb(${l.accent2}) 50%)`]:[0,'Auto']):[['auto','Auto'],...MOVES.map(m=>[m,name_(m)])];
+  const all=what==='style'?STAGE.map((l,i)=>l?[i,l.name,`linear-gradient(135deg,rgb(${l.accent}) 50%,rgb(${l.accent2}) 50%)`]:[0,'Auto']):[['auto','Auto'],...(what==='level'?LEVELS:MOVES).map(m=>[m,name_(m)])];
   $('list').ariaLabel=$('up').querySelector('b').textContent;
   $('list').replaceChildren(...all.map(([value,text,paint])=>{const b=document.createElement('button');b.role='radio';b.dataset.v=value;if(paint){const d=document.createElement('i');d.style.background=paint;b.append(d)}b.append(text);b.onclick=()=>{act(what+' '+value);mark(String(value))};return b}));
   mark(chosen());($('list').querySelector('[aria-checked=true]')||$('up')).focus({focusVisible:false});
 }
-const chosen=()=>String(listing==='style'?st?.fixed||0:st?.move||'auto');
+const chosen=()=>String(listing==='style'?st?.fixed||0:listing==='level'?st?.animate||'auto':st?.move||'auto');
 let marked=0;
-function mark(v,mine=true){if(mine)marked=performance.now();for(const b of $('list').children){const on=b.dataset.v===v;if((b.ariaChecked==='true')!==on||!b.ariaChecked)b.ariaChecked=on}}
+function mark(v,mine=true){if(mine)marked=performance.now();for(const b of $('list').children){const on=b.dataset.v===v;if((b.ariaChecked==='true')!==on||!b.ariaChecked)b.ariaChecked=on;b.classList.toggle('now',listing==='level'&&v==='auto'&&b.dataset.v===LEVELS[st?.level])}}
 $('pick').onclick=()=>choices('style');$('move').onclick=()=>choices('move');$('tune').onclick=()=>choices('knobs');$('up').onclick=()=>{const was=listing;choices('');$({style:'pick',move:'move',knobs:'tune'}[was]).focus({focusVisible:false})};
 $('list').onkeydown=e=>{const all=[...$('list').children],i=all.indexOf(document.activeElement),to={ArrowDown:2,ArrowUp:-2,ArrowRight:1,ArrowLeft:-1}[e.key];if(to&&i>=0){all[max(0,min(all.length-1,i+to))].focus();e.preventDefault();e.stopPropagation()}};
 // Knobs: drag up or down, turn the mouse wheel, or use the arrow keys. The button below gives a knob back to Auto.
@@ -158,8 +181,15 @@ function turned(){
     d.querySelector('.tip').setAttribute('d',`M${24+5*sin(a)} ${24-5*cos(a)}L${24+11*sin(a)} ${24-11*cos(a)}`);
     write(d.querySelector('button'),auto?'Auto':text);d.ariaValueNow=v;d.ariaValueText=auto?'Auto, now '+text:text}
 }
-function open_(on){choices('');$('sheet').classList.toggle('off',!on);$('sheet').inert=!on;$('more').ariaExpanded=on}
-for(const id of ['previous','next','minus','plus','shuffle','visual','motion','catalog'])$(id).onclick=()=>act(id);
+let tuned=0,tunedAt=-9e9; // The ring at the top right turns while Nadi gets to know a new song. Then it closes, and goes.
+function tuning(state,now){
+  if(state===1){if(tuned!==1){$('tuning').classList.remove('known')}tuned=1}
+  else if(tuned===1){tuned=state;tunedAt=state?now:-9e9;if(state)$('tuning').classList.add('known')}
+  $('tuning').classList.toggle('off',tuned!==1&&now-tunedAt>1500);
+}
+function open_(on){if(on)choices('');else listing='';$('sheet').classList.toggle('off',!on);$('sheet').inert=!on;$('more').ariaExpanded=on}
+for(const id of ['previous','next','minus','plus','shuffle','visual','band','catalog'])$(id).onclick=()=>act(id);
+$('motion').onclick=()=>{if(listing==='level')open_(false);else{open_(true);choices('level')}};
 $('play').onclick=()=>act('toggle');$('delay').onclick=()=>act('reset');$('more').onclick=()=>open_($('sheet').inert);
 $('hide').onclick=()=>host('hide');$('desk').onclick=()=>host('desktop');$('cine').onclick=()=>host('cinema');$('leave').onclick=()=>host('back');$('top').onclick=()=>host('top');$('done').onclick=()=>host('done');
 let held_=0,want_=0; // The time bar stays where the user left it until the player is there.
@@ -167,7 +197,7 @@ const jump=t=>{want_=max(0,min(st.duration,t));held_=performance.now()+1200;act(
 $('bar').oninput=()=>{held_=Infinity;want_=$('bar').value/1000*st.duration};$('bar').onchange=()=>jump($('bar').value/1000*st.duration);
 addEventListener('mousemove',e=>{if(e.movementX||e.movementY)reveal()});
 document.addEventListener('mouseleave',()=>{shown=performance.now()-3600});
-addEventListener('pointerdown',e=>{if(!$('sheet').contains(e.target)&&!$('more').contains(e.target))open_(false)});
+addEventListener('pointerdown',e=>{if(!$('sheet').contains(e.target)&&!$('more').contains(e.target)&&!$('motion').contains(e.target))open_(false)});
 // Every free part of the widget moves the window.
 let from=null;addEventListener('pointerdown',e=>{from=e.button===0&&(e.target===cv||e.target===$('place'))?[e.screenX,e.screenY]:null});
 addEventListener('pointermove',e=>{if(from&&e.buttons===1&&hypot(e.screenX-from[0],e.screenY-from[1])>3){from=null;host('drag')}});
@@ -178,7 +208,7 @@ addEventListener('keydown',e=>{
   if(k==='escape'){if(listing)$('up').click();else if(!$('sheet').inert){open_(false);$('more').focus()}else if(view==='cinema')host('back')}
   else if(field)return reveal();
   else if(k===' '&&!button){act('toggle');e.preventDefault()}
-  else if(k==='s')act('shuffle');else if(k==='v')act('visual');else if(k==='a')act('motion');else if(k==='k'){if(listing==='knobs')open_(false);else{open_(true);choices('knobs')}}else if(k==='f')host(view==='cinema'?'back':'cinema');
+  else if(k==='s')act('shuffle');else if(k==='v')act('visual');else if(k==='a')act('motion');else if(k==='b')act('band');else if(k==='k'){if(listing==='knobs')open_(false);else{open_(true);choices('knobs')}}else if(k==='f')host(view==='cinema'?'back':'cinema');
   else if((k==='arrowleft'||k==='arrowright')&&st?.seek)jump(st.along*st.duration+(k==='arrowleft'?-5:5));
   reveal()});
 addEventListener('resize',size);
@@ -320,6 +350,153 @@ const SOLO={
     const n=60,w=W*.9/n;for(let i=0;i<n;i++){const t=i/(n-1),l=twin(t),h=H*(.012+.33*l),y=H*.485+H*.05*sin(t*6+amb*1.4),x=W*.05+i*w;g.fillStyle=rgb(i%2?L.accent:L.accent2,a*(.55+.45*l));g.beginPath();g.roundRect(x+w*.16,y-h,w*.68,h*2,w*.3);g.fill()}},
   knot(L,a){for(let p=0;p<3;p++){const o=p*.22;path(150,t=>{const u=t*TAU,l=ring(t*4+p*.1),q=.72+.55*l+.08*kick;return [W/2+W*.33*q*sin(3*u+amb*.35+o),H*.485+H*.34*q*sin(2*u+amb*.5+o*1.6)]},1);if(!p)neon(L.accent,4*Z,a*.95);else{g.lineJoin='round';g.strokeStyle=rgb(p%2?L.accent2:L.accent,a*(.95-.27*p));g.lineWidth=(4.4-p)*Z;g.stroke()}}},
 };
+// ---- nothing plays. A pause goes out of focus and keeps breathing. At the end of a song its last words, or its title,
+// fall apart into lights that stay on stage in the colours of that song. The title of the next song is made of them again.
+let idleAt=0,blur_=0,bright=1,apart=0,way=0,life=0,seen_=false,plate_=false,played=false,quote=null,quoteAt=-9e9; // apart: 0 letters, 1 lights. way: 1 falls apart, -1 comes together
+const plate=document.createElement('canvas'),pg=plate.getContext('2d'),halo=document.createElement('canvas'),hq=halo.getContext('2d'),tiny=document.createElement('canvas'),tg=tiny.getContext('2d',{willReadFrequently:true});
+const smooth=t=>{t=max(0,min(1,t));return t*t*(3-2*t)},DEEP=600,still_=()=>st.animate==='lowest',resting=()=>st&&st.idle?(performance.now()-idleAt)/1000:0,breathe=()=>.5+.5*sin(tick*TAU/7000);
+const dust=Array.from({length:1150},(_,i)=>({x:random(),y:random(),z:.3+.7*random(),p:random()*TAU,late:random(),turn:random()*2-1,keep:i<34,c:i%3,hx:.5,hy:.5}));
+let shot=[0,0,1]; // Where the camera of the words was in the last frame: pan, tilt, size
+function aim(paint){ // Every light gets a place in the letters that paint draws.
+  plate.width=W;plate.height=H;paint(pg);
+  halo.width=max(1,W>>2);halo.height=max(1,H>>2);hq.filter=`blur(${max(1,H*.005)}px)`;hq.drawImage(plate,0,0,halo.width,halo.height);
+  const w=tiny.width=420,h=tiny.height=max(1,Math.round(420*H/W));tg.drawImage(plate,0,0,w,h);const d=tg.getImageData(0,0,w,h).data,at=[];let top=0;
+  for(let i=3;i<d.length;i+=4)top=max(top,d[i]);
+  // On the wallpaper letters have dark shadows, and those are not letters.
+  if(top>40)for(let i=0;i<w*h;i++)if(d[i*4+3]>top*.65&&(view!=='desktop'||d[i*4]+d[i*4+1]+d[i*4+2]>330))at.push(i);
+  if(at.length<30)return false;
+  for(const p of dust){const i=at[floor(random()*at.length)];p.hx=(i%w+random())/w;p.hy=(floor(i/w)+random())/h}
+  return true;
+}
+const lay=(words,style)=>q=>{for(const w of words)put(q,word(w,style,false),X(w.x),Y(w.y),1,1,0,0,1)};
+function turnTo(next){ // Called while st is still the last frame before the change.
+  const before=st?.idle;idleAt=performance.now();
+  if(next.idle==='end'){
+    quoteAt=-9e9;way=life=1;apart=0;seen_=!!st&&!!st.words.length&&aim(q=>{const [pan,tilt,big]=shot;q.translate(W/2+pan,H*.485);q.rotate(tilt);q.scale(big,big);q.translate(-W/2,-H*.485);q.drawImage(layer,0,0)});
+    plate_=seen_||!!next.closing.length&&aim(lay(next.closing.map(([t,x,y,pt,row])=>({t,x,y,pt,row})),next.style));
+    if(!st)apart=1;
+  }else if(before==='end'){way=apart>.45&&!still_()?-1:0;plate_=false;quoteAt=min(quoteAt,performance.now()-7400)}
+  if(next.idle==='pause')reveal(); // The controls are there at once, and go again. The end of a song has the stage to itself.
+}
+function gather(){ // The new song has a title: the lights know where to go. Lyrics that are sung already do not wait for them.
+  if(/VIDEO|BREAK/.test(st.mode)&&st.words.length)plate_=aim(lay(st.words,st.style));
+  if(!plate_&&(st.words.length||tick-idleAt>900))way=0;
+}
+function rest(dt){
+  const t=resting(),idle=st.idle,light=pale(LOOK[st.style]||LOOK[1]),deep=t>DEEP&&performance.now()-shown>4200;
+  // Players say pause for a moment when they jump or load. That is not worth a move.
+  blur_+=((idle==='pause'&&t>.35?1:0)-blur_)*(1-exp(-dt*(idle?1.7:9)));if(blur_<.004)blur_=0;
+  const want=deep?.3:idle==='pause'&&t>.35?light?.88:.66:idle==='end'?light?.92:.8:1;bright+=(want-bright)*(1-exp(-dt*(idle?deep?.5:1.6:5)));if(!idle&&bright>.995)bright=1;
+  if(way>0){if(t>(seen_?.8:plate_?3.4:0))apart=min(1,apart+dt/(still_()?1.4:4.2))}
+  else if(way<0){if(plate_)apart-=dt/1.7;if(apart<=0){apart=way=life=0}}
+  else if(life>0){life-=dt/.7;if(life<=0)apart=life=0}
+}
+function pace(){ // Milliseconds between two pictures. A stage that only breathes needs few.
+  const full=view==='cinema'?11:27;if(!st)return 60;if(!st.idle)return st.rate||way||life?full:60;
+  const t=resting(),q=(performance.now()-quoteAt)/1000,busy=t<2.5||way>0&&apart<1||q<10||performance.now()-shown<600;
+  return busy?full:t>DEEP?view==='desktop'?250:90:view==='desktop'&&st.idle==='end'?90:45;
+}
+const shade_=()=>{if(bright<.995&&view!=='desktop'){g.fillStyle=`rgba(0,0,0,${(1-bright*(st.idle?.93+.07*breathe():1)).toFixed(3)})`;g.fillRect(0,0,W,H)}};
+function afterglow(L){
+  if(life<=0)return;
+  const desk=view==='desktop',end=way>0,t=resting(),few=view==='cinema'?dust.length:620;
+  if(plate_&&end){const a=(seen_?1:smooth((t-.8)/1.1))*(still_()?1-smooth(apart*1.2):1-smooth(apart*6)),soft=(seen_?1:smooth((t-.8)/1.1))*(1-smooth(apart*1.6));
+    if(soft>.01){const z=1+.1*apart;g.globalAlpha=.5*soft*(1-a*.5);add2(L,()=>g.drawImage(halo,W/2-W*z/2,H/2-H*z/2,W*z,H*z))}
+    if(a>.01){g.globalAlpha=a;g.drawImage(plate,0,0,W,H)}g.globalAlpha=1}
+  if(!still_()&&apart>0)add2(L,()=>{
+    const ink=disc(L.a,.75),lights=[L.accent,L.accent2,L.glow||L.accent].map(c=>disc(c,.2)),full=apart>=1&&end;
+    for(let i=0;i<few;i++){const p=dust[i];if(full&&!p.keep)break;
+      const k=plate_?smooth(apart*1.55-p.late*.55):1,bend=sin(PI*k)*.07*p.turn;let a=p.keep?.62-.32*k*(1+.4*sin(amb*.5+p.p)):end?.62*(1-k)**1.2*min(1,apart*9):.8*(1-k)**1.4*min(1,apart*5);
+      if(p.keep)a*=min(1,apart*(plate_?9:1.6));if(!p.keep&&!plate_)continue;if(desk)a*=(1-k)**2;a*=life*(.5+.5*bright);if(a<.01)continue;
+      const fx=((p.x+amb*.006*p.z*(p.turn>0?1:-1))%1.1+1.1)%1.1-.05+.012*sin(amb*.4+p.p),fy=p.y+.03*sin(amb*.27*p.z+p.p*2),x=(p.hx+(fx-p.hx)*k+bend)*W,y=(p.hy+(fy-p.hy)*k-abs(bend)*.8)*H,r0=H*.004,r=r0+(H*(p.keep?.012+.03*p.z*p.z:.007+.012*p.z)-r0)*k;
+      g.globalAlpha=min(1,a);g.drawImage(p.keep?lights[p.c]:ink,x-r,y-r,r*2,r*2)}
+    g.globalAlpha=1});
+  if(desk&&end&&apart>.6){const a=smooth((apart-.6)/.4)*life*(.3+.35*breathe())*(t>DEEP?.45:1),r=H*.009;add(()=>{glowAt(W/2,H*.5,H*.075,L.accent,a);g.globalAlpha=a;g.drawImage(disc(L.on||L.accent,.5),W/2-r,H*.5-r,r*2,r*2);g.globalAlpha=1})}
+}
+function remember(L){ // A line of a song that was played before, for some seconds
+  const t=(performance.now()-quoteAt)/1000;if(!quote||t>9.6||view==='desktop'||!st.idle&&t<7.4)return;
+  const a=smooth(t/2.2)*smooth((9.6-t)/2.2),line=L.upper==='1'?quote[1].toUpperCase():quote[1],space=LETTERS.test(line.replaceAll(' ','')),font=(w,s)=>{g.font=`${w} ${s}px "${L.thin}","Segoe UI Light",sans-serif`;g.letterSpacing=space?s*.09+'px':'0px'};
+  let s=max(H*.058,W*.034),rows=[line];g.save();g.textAlign='center';g.textBaseline='middle';font(L.thinweight,s);
+  if(g.measureText(line).width>W*.8){let cut=-1;for(let i=line.indexOf(' ');i>=0;i=line.indexOf(' ',i+1))if(cut<0||abs(i-line.length/2)<abs(cut-line.length/2))cut=i;if(cut>0)rows=[line.slice(0,cut),line.slice(cut+1)]}
+  const wide=max(...rows.map(q=>g.measureText(q).width));if(wide>W*.86)s*=W*.86/wide;
+  g.fillStyle=rgb(L.a);if(a<.98&&!still_())g.filter=`blur(${((1-a)*H*.012).toFixed(1)}px)`;g.translate(W/2,H*.47);const z=still_()?1:1+.0012*t;g.scale(z,z);
+  g.globalAlpha=.94*a;font(L.thinweight,s);rows.forEach((q,i)=>g.fillText(q,0,(i-(rows.length-1)/2)*s*1.35));
+  g.globalAlpha=.7*a;const u=max(H*.026,12);font(L.thinweight,u);g.letterSpacing='0px';g.fillText(quote[2]+(quote[3]?'  ·  '+quote[3]:''),0,(rows.length-1)/2*s*1.35+s*1.35);g.restore();
+}
+const fog=document.createElement('canvas'),fq=fog.getContext('2d');
+function soften(){ // The words out of focus while the song is paused, and hidden while the lights still come together
+  const b=still_()?0:blur_,a=(1-blur_*(.48-.1*breathe()))*(way<0?1-smooth(apart/.35):1);if(a>.995&&!b)return;
+  const m=min(1,b*1.6),full=(q,how,alpha)=>{q.globalCompositeOperation=how;q.fillStyle=rgb('0,0,0',alpha);q.fillRect(0,0,W,H)};
+  if(m>0){fog.width=max(1,W>>2);fog.height=max(1,H>>2);fq.filter=`blur(${max(.6,b*H*.0016).toFixed(2)}px)`;fq.drawImage(layer,0,0,fog.width,fog.height)}
+  full(lg,'destination-in',a*(1-m));lg.globalCompositeOperation='lighter';lg.globalAlpha=a*m;if(m>0)lg.drawImage(fog,0,0,W,H);lg.globalAlpha=1;lg.globalCompositeOperation='source-over';
+}
+// ---- the two moments that people wait for. The helper hears them, see moments.py.
+// cry: a voice holds a long scream or note. lead: an instrument plays a solo, and its real notes draw the picture.
+let cry=0,grow=0,peak=0,exhale=0,lead=0,pitch=.5,bend=0,struck=null,leadT=0;const line_=[],lights=[];
+function feel(dt,lost){
+  const [c,,s,p,n,b]=lost||!st.rate?[0,0,0,pitch,struck,0]:st.moment,want=st.animate==='lowest'?0:c;
+  cry+=(want-cry)*(1-exp(-dt*(want>cry?9:7)));grow=want>.1?grow+(1-grow)*(1-exp(-dt/3.5)):grow*exp(-dt*6);peak=max(peak,cry);
+  if(want<.1&&peak>.3){ // The breath after the scream: all that was held back is let go at once.
+    exhale=peak;shocks.push({t:0,p:1.5*peak},{t:-.16,p:peak});emit(floor(34*peak),W/2,H*.485,900*Z,60*Z,1.5,1.2);peak=0}
+  if(want<.02&&cry<.05)peak=0;
+  exhale*=exp(-dt*2.6);
+  lead+=(s-lead)*(1-exp(-dt*(s>lead?2.6:3.5)));bend+=(b-bend)*(1-exp(-dt*8));pitch+=(p-pitch)*(1-exp(-dt*15));
+  leadT+=dt;
+  if(lead<.02){line_.length=lights.length=0}
+  else{line_.push([leadT,pitch,loud,bend]);while(line_.length&&leadT-line_[0][0]>3.4)line_.shift()}
+  if(n!==struck){if(struck!==null&&lead>.2){lights.push([leadT,p,random()]);if(lights.length>28)lights.shift();emit(3+floor(5*heavy),W/2+wayX(leadT),H*.485+wayY(p),420*Z,50*Z,1.1)}struck=n}
+}
+// The lead is a light that flies in front of the camera. High notes lift it, low notes drop it, and what it leaves behind rushes past us.
+const FAN=11,warp=Array.from({length:46},()=>({a:random()*TAU,r:.12+random(),z:random()}));
+const wayX=t=>W*(.17*sin(t*.83)+.07*sin(t*1.9+1)),wayY=p=>H*(.27-.54*p),away=u=>1+1.1*u+5.5*u*u*u; // u: 0 at the light, 1 when it has passed us
+function hero(L,a){
+  const n=line_.length;if(n<4)return;const cx=W/2,cy=H*.485,light=pale(L),LONG=2.6,wild=bend*H*.012;
+  // Dust that streams by, quicker when it is loud
+  g.lineCap='round';for(const w of warp){w.z+=(.006+.02*loud+.012*bend)*(1+w.z*2);if(w.z>1){w.z=0;w.a=random()*TAU;w.r=.12+random()}const r=H*w.r*.5*away(w.z),q=H*w.r*.5*away(max(0,w.z-.035-.05*loud));
+    g.strokeStyle=rgb(w.r>.6?L.accent:L.accent2,a*min(1,w.z*3)*.5);g.lineWidth=(.6+3*w.z)*Z;g.beginPath();g.moveTo(cx+cos(w.a)*q*1.3,cy+sin(w.a)*q);g.lineTo(cx+cos(w.a)*r*1.3,cy+sin(w.a)*r);g.stroke()}
+  // Behind the light the trail relaxes like silk: every point becomes the middle of more and more of its neighbours.
+  const sums=[0];for(const p of line_)sums.push(sums[sums.length-1]+p[1]);
+  const pts=[];for(let i=n-1;i>=0;i--){const [t,,l,b]=line_[i],u=(leadT-t)/LONG;if(u>1)break;const k=away(u),half=min(i,n-1-i,floor(1+30*min(1,u*2.2))),y=(sums[i+half+1]-sums[i-half])/(2*half+1);pts.push([cx+wayX(t)*k,cy+(wayY(y)+b*H*.01*sin(t*36))*k,k,l,u])}
+  const hx=pts[0][0],hy=pts[0][1],m=pts.length;if(m<3)return;
+  // The strands lie side by side like the hairs of a brush that turns slowly. So the trail is wide and narrow by itself.
+  for(const p of pts){const an=.9+.6*sin((leadT-p[4]*LONG)*.9);p.push(cos(an),sin(an))}
+  const paint=(c,o)=>{const q=g.createRadialGradient(hx,hy,0,hx,hy,W*.62);q.addColorStop(0,rgb(c,o));q.addColorStop(.35,rgb(c,o*.7));q.addColorStop(1,rgb(c,0));return q},one=paint(L.accent,a*(light?.6:.62)),two=paint(L.accent2,a*(light?.5:.5)),hot=paint(light?L.accent:'255,255,255',a*.95);
+  g.lineJoin='round';
+  // A sheet of light, then its strands, then the hot core
+  g.beginPath();for(let i=0;i<m;i++){const p=pts[i],w=H*(.004+.045*p[4]*(1+p[3]))*p[2];g.lineTo(p[0]+p[5]*w,p[1]+p[6]*w)}for(let i=m-1;i>=0;i--){const p=pts[i],w=H*(.004+.045*p[4]*(1+p[3]))*p[2];g.lineTo(p[0]-p[5]*w,p[1]-p[6]*w)}g.globalAlpha=.3;g.fillStyle=one;g.fill();g.globalAlpha=1;
+  for(let j=0;j<FAN;j++){const f=(j/(FAN-1)-.5)*2;g.beginPath();for(let i=0;i<m;i++){const p=pts[i],w=H*(.002+(.05+.05*p[3])*p[4])*p[2]*(f+.35*sin(p[4]*9+j*1.7-leadT*2.2));g.lineTo(p[0]+p[5]*w,p[1]+p[6]*w)}g.strokeStyle=j%2?two:one;g.lineWidth=(1.1+1.3*(1-abs(f)))*Z;g.stroke()}
+  g.beginPath();for(const p of pts)g.lineTo(p[0],p[1]);g.globalAlpha=.32;g.strokeStyle=one;g.lineWidth=(16+22*loud+20*bend)*Z;g.stroke();g.globalAlpha=1;g.strokeStyle=hot;g.lineWidth=(3.4+3*loud+3*bend)*Z;g.stroke();
+  // Every note is struck: a flare that stays where it was played, and flies past with the trail
+  for(const [t,p] of lights){const u=(leadT-t)/LONG;if(u>1)continue;const k=away(u),x=cx+wayX(t)*k,y=cy+wayY(p)*k,e=exp(-(leadT-t)*6),r=H*(.012+.012*u)*k+H*.05*e,w=H*(.05+.3*e)*(1+u);
+    g.globalAlpha=a*(1-u)*(.3+.7*e);g.drawImage(disc(u*2<.6?L.accent:L.accent2,.2),x-r,y-r,r*2,r*2);g.globalAlpha=a*(.15+.85*e)*(1-u);g.drawImage(disc(L.accent,1),x-w,y-H*.008*k,w*2,H*.016*k)}
+  g.globalAlpha=1;
+  // A note that is held or bent opens up, and light breaks out of it
+  if(bend>.03){const z=1+.8*bend;g.save();g.translate(hx,hy);g.rotate(leadT*.15);g.globalAlpha=a*bend*.75;g.drawImage(rays(L.accent,2),-W*z*.6,-W*z*.6,W*z*1.2,W*z*1.2);g.restore();const w=W*(.1+.5*bend),h=H*.016*(1+bend);g.globalAlpha=a*bend;g.drawImage(disc(L.accent,1),hx-w,hy-h,w*2,h*2);g.globalAlpha=1}
+  const R=H*(.09+.12*loud+.22*bend);glowAt(hx,hy,R*1.6,L.accent,.75*a);glowAt(hx,hy,R*.42,light?L.accent:'255,255,255',a);
+}
+function outcry(L){ // The stage closes in around the word that is held, and light breaks out from behind it.
+  if(cry<.02&&exhale<.03)return;const c=cry,light=pale(L);
+  if(view!=='desktop'&&c>.02){const u=g.createRadialGradient(W/2,H*.485,H*.12,W/2,H*.485,W*(.75-.22*grow));u.addColorStop(0,'rgba(0,0,0,0)');u.addColorStop(1,`rgba(0,0,0,${((light?.3:.82)*c).toFixed(3)})`);g.fillStyle=u;g.fillRect(0,0,W,H)}
+  // All of it is soft, so it is painted at a quarter of the size and put on the stage once.
+  const w0=Math.ceil(W/4),h0=Math.ceil(H/4);if(beam.width!==w0||beam.height!==h0){beam.width=w0;beam.height=h0}
+  const keep=[g,W,H];g=bg_;W=w0;H=h0;g.clearRect(0,0,W,H);
+  try{
+    if(c>.02){const z=1.25+.75*grow;for(let k=0;k<2;k++){g.save();g.translate(W/2,H*.485);g.rotate((k?-1:1)*(.1*vamb+.25*grow));g.globalAlpha=c*(.25+.5*grow)*(view==='desktop'?.5:1);g.drawImage(rays(k?L.accent2:L.accent,k),-W*z/2,-W*z/2,W*z,W*z);g.restore()}
+      const w=W*(.25+.45*grow)*c,h=H*(.03+.05*grow)*c;g.globalAlpha=.8*c;g.drawImage(disc(L.accent,1),W/2-w,H*.485-h,w*2,h*2);g.globalAlpha=1;glowAt(W/2,H*.485,H*(.3+.35*grow),L.accent,.4*c)}
+    if(exhale>.03)glowAt(W/2,H*.485,W*(.3+.5*(1-exhale)),L.accent,.55*exhale**1.5);
+  }finally{[g,W,H]=keep}
+  g.imageSmoothingEnabled=true;add2(L,()=>g.drawImage(beam,0,0,W,H));
+}
+const beam=document.createElement('canvas'),bg_=beam.getContext('2d');
+const breath=document.createElement('canvas'),eg=breath.getContext('2d'),haze_=document.createElement('canvas'),zg=haze_.getContext('2d');
+function echoes(L){ // The word goes out from itself like the voice does. It is painted small, so that its copies melt into one soft streak of light.
+  if(cry<.04)return;const w=Math.ceil(W/7),h=Math.ceil(H/7);if(breath.width!==w||breath.height!==h){breath.width=w;breath.height=h}
+  eg.globalCompositeOperation='copy';eg.imageSmoothingQuality='high';eg.drawImage(layer,0,0,w,h);eg.globalCompositeOperation='source-in';eg.fillStyle=rgb(L.accent);eg.fillRect(0,0,w,h);
+  if(haze_.width!==w||haze_.height!==h){haze_.width=w;haze_.height=h}
+  zg.globalCompositeOperation='source-over';zg.clearRect(0,0,w,h);zg.globalCompositeOperation='lighter';
+  for(let k=0;k<14;k++){const u=(k/14+tick/1000*.5)%1,z=1+(.1+.8*grow)*u;zg.globalAlpha=cry*.24*(1-u)**1.6*min(1,u*6);zg.drawImage(breath,w/2-w*z/2,h*.485-h*.485*z,w*z,h*z)}
+  zg.globalAlpha=1;g.imageSmoothingEnabled=true;g.globalCompositeOperation=pale(L)?'source-over':'lighter';g.drawImage(haze_,0,0,W,H);g.globalCompositeOperation='source-over';
+}
 let chorus=0,inChorus=false,chorusAt=-9; // How much of the chorus look is on, 0 to 1
 const waves=[],hist=[];let histAt=0;
 // Shows take turns: the next one starts at a new break, after 15 seconds, or on a strong beat after nine.
@@ -330,6 +507,93 @@ function perform(L,a){
   g.save();g.translate(W/2,H*.485);g.rotate(.06*sin(amb*.23)*grand);g.scale(z,z);g.translate(-W/2,-H*.485);
   if(f<1&&lastShow>=0)SOLO[list[lastShow%list.length]](L,a*(1-f));
   SOLO[list[max(0,show)%list.length]](L,a*f);g.restore();
+}
+
+// ---- the band: every instrument that is heard has a place of its own above the words, drawn with lines of light. See band.py.
+// It has nothing to do with the visualizer: it has its own switch, and stands behind the words and in front of everything else.
+const cast=[0,0,0,0],struck_=[0,0,0,0],skins=[];let told=null,aside=1; // How much of drums, bass, guitar and piano is there; kick, snare, hi-hat, crash
+const neck=open=>({open,amp:new Float32Array(open.length),hand:3,at:null,since:9}),BASS=neck([28,33,38,43]),GUITAR=neck([40,45,50,55,59,64]),tines=new Map();
+// Where a player would take this note: on the string that keeps the hand where it is.
+function finger(N,tone){
+  let best=null,cost=99;N.open.forEach((o,i)=>{const f=Math.round(tone-o);if(f<0||f>15)return;const c=f?abs(f-N.hand):2.5;if(c<cost){cost=c;best=[i,f]}});
+  if(best){if(best[1])N.hand+=(best[1]-N.hand)*.6;N.at=best;N.since=0}
+}
+function play_(dt,lost){
+  const b=lost||!st.rate?null:st.band,want=b?[b[0],b[7],+(b[10]===1),+(b[10]===2)]:[0,0,0,0];
+  want.forEach((w,i)=>cast[i]+=(w-cast[i])*(1-exp(-dt*(w>cast[i]?3.2:1.8))));
+  [9,11,16,2.6].forEach((q,i)=>struck_[i]*=exp(-dt*q));
+  for(const N of [BASS,GUITAR]){N.since+=dt;for(let i=0;i<N.amp.length;i++)N.amp[i]*=exp(-dt*(N===BASS?2.4:3.4))}
+  for(const [k,v] of tines){const u=v*exp(-dt*3.2);if(u<.02)tines.delete(k);else tines.set(k,u)}
+  for(let i=skins.length-1;i>=0;i--)if((skins[i].t+=dt/.5)>=1)skins.splice(i,1);
+  // Tall words need the room. The band steps back for them.
+  let high=H;for(const w of st.words)if(est>=w.at)high=min(high,Y(w.y)-w.pt/.75*K*.42);aside+=(max(.3,min(1,(high-H*.2)/(H*.08)))-aside)*(1-exp(-dt*5));
+  if(b){
+    if(told){
+      const hit=(i,n,p)=>{if(b[n]!==told[n]){struck_[i]=max(struck_[i],b[p]);return true}};
+      if(hit(0,1,2))skins.push({t:0,p:b[2]});hit(1,3,4);if(hit(2,5,6)&&b[6]>.8)struck_[3]=1;
+      if(b[9]!==told[9]&&b[8]){finger(BASS,b[8]);if(BASS.at)BASS.amp[BASS.at[0]]=1}
+      if(b[12]!==told[12]&&b[11]){
+        if(b[10]===2){tines.set(b[11],1);if(tines.size>8)tines.delete(tines.keys().next().value)}
+        else{finger(GUITAR,b[11]);if(GUITAR.at){const [i]=GUITAR.at;for(let k=0;k<(b[14]>.5?3:1)&&i+k<6;k++)GUITAR.amp[i+k]=max(GUITAR.amp[i+k],.55+.45*b[13])}}}
+    }
+    told=b}
+}
+// A soft light. A picture that is ready costs much less than a new gradient.
+const lamp=(x,y,r,c,a)=>{if(a<.01)return;const was=g.globalAlpha;g.globalAlpha=min(1,a);g.drawImage(disc(c,1),x-r,y-r,r*2,r*2);g.globalAlpha=was};
+const oval=(x,y,rx,ry,r=0)=>{g.beginPath();g.ellipse(x,y,rx,ry,r,0,TAU)};
+function light_(c,w,a){g.lineCap=g.lineJoin='round';g.strokeStyle=rgb(c,.2*a);g.lineWidth=w*4.5;g.stroke();g.strokeStyle=rgb(c,a);g.lineWidth=w;g.stroke()}
+function kit(L,a){
+  const S=min(H,W*.5625),u=S*.053,x0=W/2,y0=H*.125+2.2*u,[k,s,h,c]=struck_,m=st.motion?1:0,line=1.5*max(Z,.6),rest=.5*a,X_=x=>x0+x*u,Y_=y=>y0+y*u;
+  // Stands first, faint
+  g.beginPath();for(const [x,y,b] of [[-1.62,-1.3,.95],[1.5,-2,.95]]){g.moveTo(X_(x),Y_(y));g.lineTo(X_(x),Y_(b-.25));g.moveTo(X_(x-.28),Y_(b));g.lineTo(X_(x),Y_(b-.4));g.lineTo(X_(x+.28),Y_(b))}g.lineWidth=line*.8;g.strokeStyle=rgb(L.accent,.28*a);g.stroke();
+  const drum=(x,y,rx,ry,h_,c_,e)=>{ // A drum from the side: its skin, and the shell below
+    const X1=X_(x),Y1=Y_(y)+e*u*.05*m,R=rx*u*(1+.05*e*m),r=ry*u;if(e>.03){g.save();oval(X1,Y1,R,r);g.clip();lamp(X1,Y1,R*1.1,c_,.9*e*a);g.restore();lamp(X1,Y1,R*2.1,c_,.35*e*a)}
+    oval(X1,Y1,R,r);light_(c_,line*(1+.8*e),rest+(a-rest)*e);g.beginPath();g.moveTo(X1-R,Y1);g.lineTo(X1-R*.94,Y1+h_*u);g.ellipse(X1,Y1+h_*u,R*.94,r,0,PI,0,true);g.lineTo(X1+R,Y1);g.lineWidth=line*.9;g.strokeStyle=rgb(c_,.6*rest+.4*e*a);g.stroke()};
+  drum(-.5,-1.68,.44,.12,.42,L.accent2,.3*s);drum(.5,-1.68,.44,.12,.42,L.accent2,.3*s);
+  // The kick faces us. A ring of air leaves it.
+  const q0=.9*u,R=q0*(1+.09*k*m);for(const q of skins){const z=1-(1-q.t)**2;oval(x0,y0,q0*(1+.8*z),q0*(1+.8*z));g.strokeStyle=rgb(L.accent,.6*q.p*(1-q.t)**1.5*a*(m?1:.4));g.lineWidth=(5*(1-q.t)+.6)*line;g.stroke()}
+  if(k>.03){lamp(x0,y0,R,L.accent,.75*k*a);lamp(x0,y0,R*2,L.accent,.3*k*a)}
+  oval(x0,y0,R,R);light_(L.accent,line*(1.3+1.4*k),rest+(a-rest)*k);oval(x0,y0,R*.86,R*.86);g.lineWidth=line*.7;g.strokeStyle=rgb(L.accent,.55*rest+.4*k*a);g.stroke();oval(x0,y0,R*.2,R*.2);g.stroke();
+  drum(-1.42,-.42,.62,.17,.3,L.on||L.accent,s);
+  // Brass swings when it is hit
+  const brass=(x,y,rx,r,e,two)=>{const an=r+(two?0:.16*e*m*sin(tick*.021)),X1=X_(x),Y1=Y_(y);if(e>.03)lamp(X1,Y1,rx*u*1.5,L.accent2,.5*e*a);
+    oval(X1,Y1-(two?.05+.05*e*m:0)*u,rx*u,rx*u*.12,an);light_(L.accent2,line*(1+.7*e),rest+(a-rest)*e);if(two){oval(X1,Y1+.07*u,rx*u,rx*u*.12);light_(L.accent2,line,rest+(a-rest)*.7*e)}};
+  brass(-1.62,-1.3,.56,0,h,true);brass(1.5,-2,.8,-.16,c,false);
+}
+function fretboard(L,N,a,x0,x1,c,thick,wild){ // From the end of the neck at x0 to the hand that picks at x1
+  const n=N.open.length,cy=H*.205,wide=min(H,W*.5625)*(n>4?.092:.078),m=st.motion?1:.3,line=max(Z,.6),P=(i,t)=>[x0+(x1-x0)*t,cy+(i/(n-1)-.5)*wide*(.62+.38*t)+H*.02*(.5-t)],T=f=>1-2**(-f/12);
+  const fade=(q,o)=>{const p=g.createLinearGradient(x0,0,x1,0);p.addColorStop(0,rgb(q,0));p.addColorStop(.1,rgb(q,o));p.addColorStop(.86,rgb(q,o));p.addColorStop(1,rgb(q,0));return p};
+  // Frets, and the dots that players look for
+  g.lineCap='round';g.beginPath();for(let f=1;f<=15;f++){const t=T(f),[x,y]=P(-.12,t),[,y2]=P(n-.88,t);g.moveTo(x,y);g.lineTo(x,y2)}g.lineWidth=line*.9;g.strokeStyle=fade(c,.3*a);g.stroke();
+  g.fillStyle=rgb(c,.3*a);for(const f of [3,5,7,9,12]){const [x,y]=P((n-1)/2,(T(f)+T(f-1))/2);g.beginPath();g.arc(x,y,wide*.045,0,TAU);g.fill()}
+  const rest=fade(c,.55*a),glow=fade(c,.26*a),hot=fade(L.on||'255,255,255',a);
+  for(let i=0;i<n;i++){
+    const e=N.amp[i],w=line*thick*(1.9-1.1*i/(n-1)),from=N.at&&N.at[0]<=i&&e>.05?T(N.at[1]):0,swing=wide*(n>4?.13:.2)*e*m,fast=tick*(.05+.013*i);
+    g.beginPath();g.moveTo(...P(i,0));if(e<.03)g.lineTo(...P(i,1));
+    else{g.lineTo(...P(i,from));for(let k=1;k<=26;k++){const v=k/26,t=from+(1-from)*v,q=P(i,t);g.lineTo(q[0],q[1]+swing*(sin(PI*v)*sin(fast)+.35*sin(TAU*v)*sin(fast*1.9+i)+wild*.35*(noise(v*37,fast)-.5)))}}
+    if(e>.03){g.strokeStyle=glow;g.globalAlpha=min(1,e*1.4);g.lineWidth=w*(6+5*wild);g.stroke();g.globalAlpha=1}
+    g.strokeStyle=rest;g.lineWidth=w;g.stroke();if(e>.03){g.strokeStyle=hot;g.globalAlpha=min(1,e*1.3);g.stroke();g.globalAlpha=1}
+  }
+  // The hand: a light on the fret, for a distorted chord with the two strings beside it
+  if(N.at){const [i,f]=N.at,o=a*max(0,1-N.since/1.6);for(let k=0;k<n-i&&k<3;k++){if(k&&N.amp[i+k]<.05)break;const at=max(0,(T(f+(k?2:0))+T(max(0,f-1+(k?2:0))))/2),[x,y]=P(i+k,at),e=N.amp[i+k];lamp(x,y,wide*(.24+.34*e),c,.8*o);lamp(x,y,wide*.1,L.on||'255,255,255',o)}
+    // Where the string is picked
+    const [x,y]=P(i,.88),e=max(0,1-N.since*5);if(e>0)lamp(x,y,wide*(.22+.28*e),c,.6*e*a)}
+}
+function keys_(L,a){ // Two and a half octaves. A key that is played throws its light up.
+  const lo=48,n=30,x0=W*.6,x1=W*.965,y0=H*.15,h=min(H,W*.5625)*.115,line=max(Z,.6),black=[1,3,6,8,10],whites=[];for(let i=0;i<n;i++)if(!black.includes((lo+i)%12))whites.push(lo+i);
+  const w=(x1-x0)/whites.length,Xk=t=>x0+whites.indexOf(t)*w,end=x=>max(.08,min(1,(x-x0)/(W*.07)+.1,(x1-x)/(W*.07)+.1)),lit=new Map();
+  for(const [t,e] of tines){let q=Math.round(t);while(q<lo)q+=12;while(q>=lo+n)q-=12;lit.set(q,max(e,lit.get(q)||0))}
+  const shine=(x,ww,e)=>{const up=H*.13*(st.motion?.4+.6*e:.4),q=g.createLinearGradient(0,y0,0,y0-up);q.addColorStop(0,rgb(L.accent,.6*e*a));q.addColorStop(1,rgb(L.accent,0));g.fillStyle=q;g.fillRect(x,y0-up,ww,up)};
+  for(const t of whites){const x=Xk(t),e=lit.get(t)||0,o=end(x+w/2);g.beginPath();g.roundRect(x+line,y0,w-2*line,h,[0,0,w*.14,w*.14]);if(e){g.fillStyle=rgb(L.on||L.accent,.7*e*a);g.fill()}
+    g.lineWidth=line*1.1;g.strokeStyle=rgb(L.accent,((pale(L)?.75:.42)*o+.4*e)*a);g.stroke();if(e)shine(x+w*.12,w*.76,e)}
+  for(let i=0;i<n;i++){const t=lo+i;if(!black.includes(t%12)||i===n-1)continue;const x=Xk(t-1)+w*.7,e=lit.get(t)||0,o=end(x);g.fillStyle=rgb(e?L.on||L.accent:L.accent2,(.36*o*(1-e)+.9*e)*a);g.beginPath();g.roundRect(x,y0,w*.6,h*.6,[0,0,w*.1,w*.1]);g.fill();if(e)shine(x,w*.6,e)}
+}
+function players(L){ // The neck of the bass points to the left and that of the guitar to the right, as on a stage.
+  if(max(...cast)<.02)return;const a=aside*(1-.85*cry)*(view==='desktop'?.95:1),far_=q=>W*.03*(1-q);
+  if(cast[0]>.02)kit(L,a*cast[0]);
+  if(cast[1]>.02)fretboard(L,BASS,a*cast[1]*(1-.6*dock*(view!=='desktop')),W*.03-far_(cast[1]),W*.4-far_(cast[1]),L.accent2,1.6,0);
+  if(cast[2]>.02)fretboard(L,GUITAR,a*cast[2],W*.97+far_(cast[2]),W*.6+far_(cast[2]),L.accent,1,st.band?.[14]||0);
+  if(cast[3]>.02)keys_(L,a*cast[3]);
 }
 
 // ---- words. Each word is drawn once, with its shadow or glow, then only moved.
@@ -379,6 +643,13 @@ function held(w,s,parts,x,y,sx,sy,r,sl,a,lit){
   });
   return min(1,p*3)*rest;
 }
+// A word that is screamed: its letters are pulled long and tremble, and a wave runs through them. The longer it lasts, the longer they get.
+function scream(w,s,x,y,sx,sy,r,a){
+  const t=tick/1000,px=w.pt/.75*K,tall=max(1,min(1+cry*(.25+1.5*grow),H*.74/(px*sy))),shiver=px*cry*(.008+.022*grow),all=letters(w,s);
+  (all.length?all:[[w.t,0]]).forEach(([q,dx],i)=>{
+    const c=word({...w,t:q},s,false),pull=1+(tall-1)*(.9+.1*sin(t*9-i*.85)),jx=shiver*sin(t*83+i*2.1),jy=shiver*sin(t*71+i*4.7)-px*.05*(pull-1)*sin(t*9-i*.85);
+    put(lg,c,x+cos(r)*sx*dx+jx,y+sin(r)*sx*dx+jy,sx,sy*pull,r,0,a)});
+}
 function put(q,c,x,y,sx,sy,r,sl,a,show=1){
   if(a<=.004)return;
   q.globalAlpha=min(1,a);const A=cos(r)*sx,B=sin(r)*sx,C=-sin(r)*sy+sl,D=cos(r)*sy;
@@ -405,19 +676,20 @@ function lyrics(s,L,hit){
   if(live){const a=st.words[0].at,u=max(0,min(1,(est-a)/max(.2,st.end-a))),w=min(1,(st.end-a)/1.5);
     if(st.kind===0)cam=1+.045*u*w;else if(st.kind===1)cam=1+.045*(1-u)*w;else if(st.kind===4){cam=1+.02*u*w;tilt=.016*(2*u-1)*w}else{cam=1.02;pan=(st.kind===2?7:-7)*(1-2*u)*w*K}}
   const calm=min(1.075,cam*(1+.05*chorus)),big=max(calm,min(calm*(1+heavy*(.055*boom+.02*crack+.05*drop)),raw?W*.482/raw:9)),fade=max(.06,min(.28,span_()*.3));st.words.forEach((w,i)=>{if(est>=(w.sing>-50?w.sing:w.at))cur=i});
-  hit=min(1.2,hit*(1+.5*chorus));const jolt=hard?hit:0,jx=(random()-.5)*15*jolt,jy=(random()-.5)*12*jolt;
+  hit=min(1.2,hit*(1+.5*chorus));const jolt=hard?hit:max(0,drive-1.2)*hit*.8,jx=(random()-.5)*15*jolt,jy=(random()-.5)*12*jolt;
   const span=st.words.length?st.end-max(0,st.words[0].at):1,gone=max(.05,min(.16,span*.22)),out=m&&st.rate&&!fresh?max(0,min(1,(est-st.end+gone)/gone)):0;
   reach=raw=0;
   st.words.forEach((w,i)=>{
-    let age=est-w.at;if(age<0)return;let since=est-(w.sing>-50?w.sing:w.at); // Since the voice, not since it began to arrive
+    let age=est-w.at,ahead=1;if(age<0){if(blur_<.02)return;ahead=blur_;age=1} // A paused line shows the words that were still to come too, so that it stands whole.
+    let since=est-(w.sing>-50?w.sing:w.at); // Since the voice, not since it began to arrive
     if(!st.rate){age=max(age,1);since=max(since,1)} // Paused: every word in its finished form
     // In fast songs a word arrives faster, so that it stands before the next one comes.
     const gap=(st.words[i+1]?st.words[i+1].at:st.end)-w.at,came=age*(QUICK[mv]||(soft?1.3:1))/(gap>.02?max(.4,min(1,gap/.3)):1);
     const on=i===cur&&w.at>-50,side=w.row%2?1:-1,len=soft?.34:.17,e=m?max(0,1-came/len)**3:0,p=m&&since>=0?exp(-since*7):0;
-    let x=w.x,y=w.y,r=0,sx=1,sy=1,sl=0,mx=0,my=0,haze=0,a=m?min(1,came/(soft?.22:.06)):st.rate?min(1,age/fade)*max(0,min(1,(st.end-est)/fade)):1,show=1;if(!m)a=a*a*(3-2*a); // Without animation the line only fades in and out
+    let x=w.x,y=w.y,r=0,sx=1,sy=1,sl=0,mx=0,my=0,haze=0,a=m?min(1,came/(soft?.22:.06)):st.rate?min(1,age/fade)*max(0,min(1,(st.end-est)/fade)):1,show=1;if(!m)a=a*a*(3-2*a);a*=ahead; // Without animation the line only fades in and out
     if(m&&fresh){
-      const u=min(1,age/max(.08,min(.24,gap>.02?gap*.8:.24))),q=(1-u)**3,px=w.pt/.75,way=i%2?1:-1;a=min(1,u*2.2);
-      if(q<=0);else if(mv==='flow'){x+=110*q;mx=150*q;sx=sy=1-.3*q}
+      const u=min(1,age/max(.08,min(.24,gap>.02?gap*.8:.24))),q=(1-u)**3*drive,px=w.pt/.75,way=i%2?1:-1;a=min(1,u*2.2)*ahead;
+      if(q<=0);else if(mv==='flow'){x+=110*q;mx=150*q;sx=sy=max(.3,1-.3*q)}
       else if(mv==='focus'){haze=px*.3*q;sx=sy=1+.22*q}
       else if(mv==='pulse'){haze=px*.12*q;sx=sy=1+1.1*q}
       else if(mv==='rise'){y+=60*q;my=70*q}
@@ -432,10 +704,12 @@ function lyrics(s,L,hit){
     else if(m&&mv==='type')show=min(1,age/max(.08,.028*w.t.length));
     else if(m&&mv==='step'){const q=floor(max(0,1-came/.25)*4)/4;y-=100*q}
     else if(e){if(st.kind===0)sx=sy=1+1.6*e;else if(st.kind===1){y-=120*e;r=side*.3*e}else if(st.kind===2)x+=side*220*e;else if(st.kind===3){y+=80*e;r=-side*.5*e;sx=sy=1-.6*e}else{sx=1+1.7*e;sy=1-.8*e}}
-    let z=fresh?1+.03*p+.025*hit:1+(on?.05:0)+.07*p+.08*hit;
+    let z=fresh?1+.03*p*drive+.025*hit*drive**1.6:1+(on?.05:0)+.07*p+.08*hit;
     if(live){const late=tune[min(tune.length-1,2*abs(i-max(0,cur)))]||[0,0];const u=fresh?.4:1;y-=9*u*late[0];z*=1+.045*u*late[1]} // The tune lifts the word that is sung, and the others follow it like a wave.
-    const c0=word(w,s,false),half=c0.width/2-c0.pad,room=(W/2-abs(pan))/big*.985-abs(X(w.x)-W/2);if(half*z>room)z=max(1,room/half); // Long words stay on the screen
-    sx*=z;sy*=z;{const far_=abs(X(w.x)-W/2)+half*z;raw=max(raw,far_);reach=max(reach,far_*big)}
+    if(cry>.01&&cur>=0){if(on){x+=(360-x)*cry;y+=(186-y)*cry;z*=1+cry*(.18+.75*grow)}else a*=1-min(1,2.5*cry)} // The held word comes to the front, alone
+    const c0=word(w,s,false),half=c0.width/2-c0.pad,room=(W/2-abs(pan))/big*(.985-.1*cry)-abs(X(x)-W/2);if(half*z>room)z=max(1,room/half); // Long words stay on the screen
+    sx*=z;sy*=z;{const far_=abs(X(on&&cry>.01?x:w.x)-W/2)+half*z;raw=max(raw,far_);reach=max(reach,far_*big)}
+    if(m&&fresh&&jolt>0){x+=jx;y+=jy;r+=side*.012*jolt*sin(amb*47)}
     if(m){
       if(mv==='shake'||mv==='slam'||mv==='stamp'){r+=side*(mv==='shake'?-.024:mv==='slam'?.012:0);x+=jx;y+=jy;sx*=1+.4*out;sy*=1+.4*out}
       else if(mv==='float'){y+=2.5*sin(amb*1.1+i*.7)}
@@ -450,18 +724,20 @@ function lyrics(s,L,hit){
     }
     const draw=(c,q)=>mx||my||haze?blurred(c,X(x),Y(y),sx,sy,r,a*q,mx*K,my*K,haze*K):put(lg,c,X(x),Y(y),sx,sy,r,sl,a*(1-out)*q,show),sung=w.sing>-50&&est>=w.sing;
     const parts=m&&sung&&show===1&&w.till-w.sing>=1&&L.on?letters(w,s):[];
-    if(parts.length){
+    if(on&&sung&&cry>.03)scream(w,s,X(x),Y(y),sx,sy,r,a);
+    else if(parts.length){
       const next=st.words[i+1],lit=max(0,on?1:1-(est-(next?next.sing:st.end))/.3),swell=held(w,s,parts,X(x),Y(y),sx,sy,r,sl,a*(1-out),lit);
       glowAt(X(x),Y(y),w.pt/.75*K*(.8+.3*parts.length),L.on,.3*swell*lit*a*(1-out));
     }else if(sung){ // The colour runs through the word while it is sung, and fades when the next one starts.
       draw(word(w,s,false),1);
-      const p=min(1,(est-w.sing)/max(.05,w.till-w.sing)),next=st.words[i+1],q=fresh?1-max(0,est-max(w.till,w.sing+.35))/.7:on?1:1-(est-(next?next.sing:st.end))/.3;
-      if(q>0)draw(p<1?swept(word(w,s,true),p,/[\u0590-\u08ff]/.test(w.t)):word(w,s,true),q);
+      const p=min(1,(est-w.sing)/max(.05,w.till-w.sing)),next=st.words[i+1],q=fresh?1-max(0,est-max(w.till,w.sing+.35))/.7:on?1:1-(est-(next?next.sing:st.end))/.3,lit=on?max(q,cry):q;
+      if(lit>0)draw(p<1?swept(word(w,s,true),p,/[\u0590-\u08ff]/.test(w.t)):word(w,s,true),min(1,lit));
     }else draw(word(w,s,on&&sung),1);
     if(mv==='type'&&on&&(show<1||floor(amb*3)%2)){const c=word(w,s,on),h=w.pt/.75*K;lg.fillStyle=rgb(L.accent);lg.fillRect(X(x)-c.width/2+c.width*show-h*.2,Y(y)-h*.4,h*.1,h*.8)}
     if(m&&(mv==='slam'||mv==='pop')&&on&&w.hit!==1&&since<.2){w.hit=1;if(lastHit!==w.t+w.at){lastHit=w.t+w.at;emit(mv==='slam'?9:4,X(x),Y(y)+w.pt*.4*K,520*Z,120*Z,.8)}}
   });
-  g.save();g.translate(W/2+pan,H*.485);g.rotate(tilt);g.scale(big,big);g.translate(-W/2,-H*.485);split_(L);
+  soften();const drift=still_()?0:blur_,near_=max(1,min(1+drift*(.03+.012*sin(tick/2300)),reach?W*.49/reach:9)),big_=big*near_;pan+=drift*W*.004*sin(tick/3100);shot=[pan,tilt,big_];
+  g.save();g.translate(W/2+pan,H*.485);g.rotate(tilt);g.scale(big_,big_);g.translate(-W/2,-H*.485);echoes(L);split_(L);
   if(mv==='liquid'&&m){
     const step=max(3,floor(H/240)),amp=(1.6+7*hit+46*out)*K*.5;
     for(let y=0;y<H;y+=step)g.drawImage(layer,0,y,W,step,sin(y/(38*K)*2+amb*2.1)*amp+sin(y/(13*K)+amb*3.3)*amp*.35,y+out*36*K*sin(y/(20*K)),W,step+1);
@@ -478,6 +754,7 @@ let heavy=0,punch=1,boom=0,crack=0,drop=0,kicks=null,snares=null,drops=null,shoc
 function strike(dt,lost){
   const want=st.motion&&!lost?max(0,(st.impact-.35)/.65):0,now=performance.now()/1000;
   heavy+=(want-heavy)*(1-exp(-dt*6));punch=min(1,st.impact/.35);
+  drive+=(DRIVE[st.level]-drive)*(1-exp(-dt*4));
   boom*=exp(-dt*7);crack*=exp(-dt*10);drop*=exp(-dt*2.4);
   const on=kicks!==null&&st.motion&&!lost;
   if(st.kicks!==kicks){if(on){boom=max(boom,st.kickPower);if(heavy>.3&&st.kickPower>.6&&now-shockAt>.24){shocks.push({t:0,p:st.kickPower*heavy});shockAt=now}}kicks=st.kicks}
@@ -493,11 +770,11 @@ function shockwaves(L,dt){ // A ring runs out from the middle on a kick, and a t
 }
 let still=true;
 function camera(){ // The whole picture jumps closer and shakes. It is always large enough to hide its own edges.
-  const t=performance.now()/1000,low=levels[1]*.5+levels[3]*.5,a=heavy*(.55*boom+.9*crack+1.3*drop+.1*low*low);
-  if(a<.01){if(!still){cv.style.transform='';still=true}return}
+  const t=performance.now()/1000,low=levels[1]*.5+levels[3]*.5,a=heavy*(.55*boom+.9*crack+1.3*drop+.1*low*low)+(.35+.65*heavy)*(cry*(.3+.55*grow)+.7*exhale),sway=st.motion?lead*(pitch-.5):0,near=.05*lead*bend+.06*exhale;
+  if(a<.01&&abs(sway)<.004&&near<.002){if(!still){cv.style.transform='';still=true}return}
   still=false;const edge=view==='desktop'?0:1,room=max(0,.497-reach/W); // Words are never cut off, and on the wallpaper there are no edges to hide.
-  const s=min(1.6,a)*.0085,k=min(1,room/(s*1.6*(1+edge)+.0001)),x=s*k*(sin(t*61)+.6*sin(t*97+1))*.9,y=s*(edge?.4+.6*k:1)*1.5*(sin(t*71+2)+.6*sin(t*103)),r=s*k*.5*sin(t*53+.5);
-  const least=1+edge*(2*max(abs(x),abs(y))+abs(r)*2*W/H),z=max(least,min(1+heavy*(.05*boom+.018*crack+.085*drop),reach>0?W*(.497-abs(x))/reach:9));
+  const s=min(1.6*max(1,.8*drive),a)*.0085,k=min(1,room/(s*1.6*(1+edge)+.0001)),x=s*k*(sin(t*61)+.6*sin(t*97+1))*.9,y=s*(edge?.4+.6*k:1)*1.5*(sin(t*71+2)+.6*sin(t*103)),r=s*k*.5*sin(t*53+.5)-sway*.03*edge;
+  const least=1+edge*(2*max(abs(x),abs(y))+abs(r)*2*W/H),z=max(least,min(1+near+heavy*(.05*boom+.018*crack+.085*drop),reach>0?W*(.497-abs(x))/reach:9));
   cv.style.transform=`translate(${(x*100).toFixed(3)}%,${(y*100).toFixed(3)}%) rotate(${r.toFixed(5)}rad) scale(${z.toFixed(4)})`;
 }
 const ghost=document.createElement('canvas'),hg=ghost.getContext('2d');
@@ -536,25 +813,26 @@ function listen(dt,lost){
 let trailAt=0;
 function frame(now){
   requestAnimationFrame(frame);
-  if(now-tick<(!st?.rate?st?.mode==='READY'&&view==='desktop'?250:60:view==='cinema'?11:27))return; // 60 frames a second in Cinema, 30 in the small views, and less while nothing plays
+  if(now-tick<pace())return; // 60 frames a second in Cinema, 30 in the small views, and less while nothing plays
   const dt=max(0,min(.1,(now-tick)/1000));tick=now;
   if(!st||LOOK.length<2)return;
   const lost=now-heard>5000;
   const age=(now-heard)/1000,target=st.pos+min(.6,age)*st.rate;est+=dt*st.rate;
   if(Math.abs(target-est)>.25||!st.rate)est=target;else est+=.06*(target-est);
-  const flow=dt*(st.mode==='READY'?.6:min(1,st.rate)*(.55+.75*energy)*(1+.25*chorus));vamb+=flow;if(st.motion)amb+=flow;
-  shown_+=((st.visual?1:0)-shown_)*(1-exp(-dt*4));if(shown_>.98&&st.visual)shown_=1;
-  strike(dt,lost);listen(dt,lost);
+  const flow=dt*(st.idle?resting()>DEEP?.18:st.idle==='pause'?.35:.6:min(1,st.rate)*(.55+.75*energy)*(1+.25*chorus));vamb+=flow;if(st.idle?!still_():st.motion)amb+=flow;
+  const bars=st.visual&&!(st.idle&&resting()>.35);shown_+=((bars?1:0)-shown_)*(1-exp(-dt*4));if(shown_>.98&&bars)shown_=1;
+  rest(dt);strike(dt,lost);listen(dt,lost);feel(dt,lost);play_(dt,lost);
   const now_=!!st.chorus&&st.motion&&!lost;chorus+=((now_?1:0)-chorus)*(1-exp(-dt*(now_?3:1.5)));
   if(now_&&!inChorus&&st.rate)chorusAt=amb;
   inChorus=now_;
   const s=LOOK[st.style]?st.style:1,L=LOOK[s],hit=kick*energy*punch;
-  if(view==='desktop')g.clearRect(0,0,W,H);else scenery(L,hit,dt);
+  if(view==='desktop')g.clearRect(0,0,W,H);else{scenery(L,hit,dt);shade_()}
   if(shown_>.02){
     const still_=amb;amb=vamb;
     if(shown_<1){if(under.width!==W||under.height!==H){under.width=W;under.height=H}ug.globalAlpha=1;ug.clearRect(0,0,W,H);ug.drawImage(cv,0,0)}
-    g.globalAlpha=1;g.save();g.translate(0,view==='desktop'?-H*.08:view==='widget'&&/bars|lines/.test(L.viz)?-H*.16*dock:0);VIZ[L.viz](L,(.75+.75*solo+.3*grand+.4*chorus)*(1+.45*heavy+.35*heavy*boom));g.restore();g.globalAlpha=1;
-    if(solo>.03)add2(L,()=>perform(L,solo));
+    g.globalAlpha=1-.85*lead;g.save();g.translate(0,view==='desktop'?-H*.08:view==='widget'&&/bars|lines/.test(L.viz)?-H*.16*dock:0);VIZ[L.viz](L,(1-.8*lead)*(1-.5*cry)*(.75+.75*solo+.3*grand+.4*chorus)*(1+.45*heavy+.35*heavy*boom));g.restore();g.globalAlpha=1;
+    if(solo*(1-lead)>.03)add2(L,()=>perform(L,solo*(1-lead)));
+    if(lead>.03)add2(L,()=>hero(L,min(1,lead*1.25)));
     if(view==='desktop')add2(L,()=>shockwaves(L,dt));
     if(view==='desktop'){fadeOut(1);fadeOut(0);if(shown_<1){g.globalCompositeOperation='destination-in';g.globalAlpha=shown_;g.fillStyle='#000';g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over';g.globalAlpha=1}}
     else if(shown_<1){g.globalAlpha=1-shown_;g.drawImage(under,0,0);g.globalAlpha=1} // Fade over the picture without it
@@ -562,9 +840,9 @@ function frame(now){
   }
   const burst=(amb-chorusAt)/.7;if(burst<1&&st.motion)add(()=>{glowAt(W/2,H*.485,W*(.35+.5*burst),L.accent,.7*(1-burst)**2);glowAt(W/2,H*.485,W*.3,'255,255,255',.35*(1-burst)**3)}); // Light opens the chorus
   if(view!=='desktop'||shown_<=.02)add2(L,()=>shockwaves(L,dt));
-  particles(L,st.rate?dt:0);
-  const bar=view==='cinema'?H*.105*chorus:0;if(bar>.5){g.fillStyle='#000';g.fillRect(0,0,W,bar);g.fillRect(0,H-bar,W,bar)} // The chorus is in wide screen
-  lyrics(s,L,hit);camera();
+  add2(L,()=>players(L));outcry(L);particles(L,st.rate?dt:dt*.4);afterglow(L);
+  const bar=view==='cinema'?H*.105*max(chorus,.9*lead,min(1,cry*1.4)):0;if(bar>.5){g.fillStyle='#000';g.fillRect(0,0,W,bar);g.fillRect(0,H-bar,W,bar)} // The chorus is in wide screen
+  lyrics(s,L,hit);remember(L);camera();
   if(view!=='desktop'&&HARD.includes(moveOf(L))&&hit>.45)glitch(hit);
   controls(now,L,lost,dt);
 }
@@ -572,16 +850,20 @@ let dock=1; // How much of the controls is visible
 const write=(id,text)=>{const e=typeof id==='string'?$(id):id;if(e.textContent!==text)e.textContent=text},time=t=>floor(t/60)+':'+String(floor(t%60)).padStart(2,'0');
 function controls(now,L,lost,dt){
   const ready=st.mode==='READY',card=st.caption.startsWith('♪'),busy=!$('sheet').inert||held_===Infinity||document.activeElement?.matches(':focus-visible');
-  const idle=now-shown>4200&&!busy&&!st.paused&&!ready;dock+=((idle?0:1)-dock)*(1-exp(-dt*6));
+  const idle=now-shown>4200&&!busy;dock+=((idle?0:1)-dock)*(1-exp(-dt*6));
   document.body.classList.toggle('idle',idle);document.body.classList.toggle('light',view!=='desktop'&&pale(L)&&!(view==='cinema'&&chorus>.25));
-  $('dock').classList.toggle('off',idle);$('hide').classList.toggle('off',idle);$('hello').classList.toggle('off',!ready||lost);
+  $('dock').classList.toggle('off',idle);$('hide').classList.toggle('off',idle);tuning(lost?0:st.tuning,performance.now());$('hello').classList.toggle('off',!ready||lost||played||now-quoteAt<9600);
   const note=lost?'Nadi is starting…':card||ready?'':st.caption;
   $('head').classList.toggle('off',view==='desktop'?!(card||note):idle&&!card&&!note);
   write('title',view==='desktop'&&!card?'':st.title);write('artist',view==='desktop'&&!card?'':[st.artist,st.place].filter(Boolean).join('  ·  '));write('note',note);
   write($('pick').lastChild,(st.fixed?'':'Auto  ·  ')+(LOOK[st.style]?.name||''));write($('move').lastChild,name_(st.move));if(listing==='knobs')turned();else if(listing&&now-marked>600)mark(chosen(),false);
   write($('tune').lastChild,/:0(;|$)/.test(st.knobs||'')?'Yours':'Auto');
   const MODE={auto:'Auto',on:'On',off:'Off'};
-  write($('visual').lastChild,MODE[st.viz]);write($('motion').lastChild,st.animate==='off'?'Reduced':MODE[st.animate]);write($('catalog').lastChild,st.online?'On':'Off');write($('top').lastChild,onTop?'On':'Off');
+  const say=(id,text,about,no)=>{const b=$(id);write(b.lastChild,text);b.classList.toggle('no',no);if(b.title!==about)b.title=b.ariaLabel=about},own=st.animate!=='auto';
+  say('visual',MODE[st.viz],'Visualizer (V): '+(st.viz==='auto'?'Auto, follows the song':MODE[st.viz])+'. Click to change',st.viz==='off');
+  say('motion',name_(LEVELS[st.level]),'Animation (A): '+(own?name_(st.animate):'Auto, follows the song. Now '+LEVELS[st.level]),false);
+  $('motion').classList.toggle('auto',!own)
+  write($('band').lastChild,st.band?'On':'Off');$('band').style.display=st.band===false?'none':'';write($('catalog').lastChild,st.online?'On':'Off');write($('top').lastChild,onTop?'On':'Off');
   write('play',st.paused?'\uE768':'\uE769');write('delay',st.delay||'+0 ms');
   st.pos_=st.along*st.duration;const holding=now<held_,at=holding?want_:st.pos_;if(holding&&held_!==Infinity&&abs(st.pos_-want_)<1)held_=0;
   const part_=st.duration?at/st.duration:0;$('bar').disabled=!st.seek;if(held_!==Infinity)$('bar').value=part_*1000;

@@ -16,6 +16,32 @@ def heaviness(tags):
     kind=lambda t:1 if any(h in t for h in HEAVY) and t not in ('hardcore hip hop','breakcore') else .65 if any(l in t for l in LIVELY) else .3
     return min(1,1.15*sum(kind(t)*n for t,n in tags.items())/total)
 
+class Force:
+    """How hard this song itself plays, whatever its artist is known for. Distorted guitars and loud drums fill every band.
+    A piano, a soft voice or a quiet verse leaves the high ones far below the loudest. The volume does not matter."""
+    def __init__(self):self.reset()
+    def reset(self):self.now=self.long=None;self.heard=0.;self.at=0.;self.calm=None
+    def hear(self,bands,now):
+        """now follows the part of the song, long the last 15 seconds. Both are 0 to 1, or None before anything was heard."""
+        step,self.at=now-self.at,now
+        if not any(bands) or not 0<step<.5:return
+        top=max(bands)/255;full=top-sum(bands)/len(bands)/255;dull=(sum(bands[6:14])/8-sum(bands[15:23])/8)/255
+        hard=max(0,min(1,(.32-full)/.09,(.3-dull)/.1))
+        if self.now is None:self.now=self.long=hard*.5
+        self.heard+=step
+        self.now+=(hard-self.now)*(1-math.exp(-step/(1.5 if hard>self.now else 4)))
+        self.long+=(hard-self.long)*(1-math.exp(-step/min(15,max(2,self.heard))))
+    def gentle(self,tender):
+        """Whether the song should look calm, or None before that is known. A song that opens softly may still turn hard, once.
+        A hard song does not turn calm in a quiet part."""
+        if tender>=.6:self.calm=True
+        elif self.long is not None and self.heard>5:
+            if self.calm is None:
+                # When it is still rising, the band is about to come in.
+                if self.heard>12 or self.now<.2 or self.long>.6:self.calm=self.long<.35 and self.now<.45
+            elif self.calm and self.long>.55:self.calm=False
+        return self.calm
+
 class Drum:
     """Hits in a few bands: a rise above what is usual there in the last second."""
     def __init__(self,low,high,usual,least,gap):
@@ -82,7 +108,7 @@ class Shape:
     def __init__(self):self.floor=self.roof=None;self.top=200.;self.at=0;self.at_knob={};self.mine={}
     def set(self,prefs,heavy):
         """Auto: heavy songs hit harder, with more bass and treble and quicker bars. Calm songs look as before."""
-        mine=knobs(prefs);much=max(0,(heavy-.35)/.65)
+        mine=knobs(prefs);much=max(0,min(1,(heavy-.35)/.65))
         auto=dict(impact=round(100*heavy),bass=round(4*much),mid=round(-2*much),treble=round(6*much),
             gain=round(max(-2,min(10,(212-self.top)/3.4))*(self.top>70)),speed=round(3*much))
         self.at_knob={k:mine.get(k,v) for k,v in auto.items()};self.mine=mine

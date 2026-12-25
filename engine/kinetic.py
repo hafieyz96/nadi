@@ -40,11 +40,15 @@ def fitting(tags):
     scores=sorted((s for s in scores if s[0]),reverse=True)
     return [i for n,(score,i) in enumerate(scores[:6]) if n<3 or score>=scores[0][0]*.4]
 
+# What a calm song looks like when its artist is known for something else.
+GENTLE={'ballad':3,'singer-songwriter':3,'dream pop':3,'piano':2,'ambient':2,'soft':2,'ethereal':2,'acoustic':1}
+def soft(i):return STYLES[i]['move']!='pulse' and not float(STYLES[i].get('punch',0))
+
 class Styles:
     """A style that suits the music, and not the same one twice in a row."""
     def __init__(self):
         self.used=random.sample(range(len(STYLES)),len(STYLES)) # Longest unused first.
-        self.key=None;self.style=self.used[-1];self.waiting=False;self.fit=[]
+        self.key=None;self.style=self.used[-1];self.waiting=False;self.fit=[];self.calm=None
         self.fixed=False # True after the user picked a style from the menu. It holds for the song that is playing.
         self.since=None;self.mine=None # The song that the picked style belongs to.
     def pick(self,number):
@@ -60,23 +64,32 @@ class Styles:
         self.used.remove(self.style);self.used.append(self.style)
         self.fit=[i for i in self.fit if i!=self.style]
         self.waiting=self.fixed=False
-    def choose(self,d,tags=None,mood=None,now=None):
+    def suiting(self,tags,mood,calm):
+        fit=fitting(tags or {}) or (fitting(mood) if mood else [])
+        return [i for i in dict.fromkeys(fit+fitting(GENTLE)) if soft(i)] if calm else fit
+    def choose(self,d,tags=None,mood=None,now=None,calm=None):
         """tags is None while the genre is being looked up. mood is None until enough was heard.
         Whichever answers first decides, so a song changes its look only once.
+        calm says how the song itself sounds, see Force. When the look does not suit that, it changes once more.
         When nothing answers in 12 seconds, another style comes anyway: no song looks like the one before."""
         if d and not d['ad'] and self.key!=d['video']:
             new=d['video']
             # After a reload the style belongs to the first song, also when other sound of the PC came before it.
             if self.mine is None:self.mine=None if re.fullmatch(r'pc\d+',new) else new
             elif new!=self.mine:self.fixed=False
-            self.key=new;self.waiting=not self.fixed;self.fit=[];self.since=now
+            self.key=new;self.waiting=not self.fixed;self.fit=[];self.since=now;self.calm=None
         if d and not d['ad'] and not self.fixed:
             if self.waiting and (tags is not None or mood):
-                self.fit=fitting(tags or {}) or (fitting(mood) if mood else [])
+                self.fit=self.suiting(tags,mood,calm);self.calm=calm
                 if self.fit:self.next()
             if now is not None:
                 if self.since is None:self.since=now
                 if self.waiting and now-self.since>12:self.next()
+            if calm is not None and calm!=self.calm and not self.waiting:
+                self.calm=calm
+                if calm!=soft(self.style):
+                    self.fit=self.suiting(tags,mood,calm)
+                    if self.fit and self.style not in self.fit:self.next()
         return self.style
 
 @lru_cache(maxsize=2*len(STYLES))

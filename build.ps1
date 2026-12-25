@@ -15,7 +15,7 @@ $meta="$env:WINDIR\System32\WinMetadata"
   "-r:$net\System.Runtime.dll" "-r:$net\System.Runtime.WindowsRuntime.dll" "-r:$net\System.Runtime.InteropServices.WindowsRuntime.dll" `
   "-r:$meta\Windows.Foundation.winmd" "-r:$meta\Windows.Media.winmd" "-r:$meta\Windows.Storage.winmd" host\Nadi.cs
 if($LASTEXITCODE){throw 'Nadi.exe was not built'}
-& "$net\csc.exe" -nologo -optimize -platform:x64 "-out:$out\Spectrum.exe" host\Spectrum.cs
+& "$net\csc.exe" -nologo -optimize -platform:x64 "-out:$out\Spectrum.exe" host\Spectrum.cs host\Band.cs
 if($LASTEXITCODE){throw 'Spectrum.exe was not built'}
 if($HostOnly){return}
 & build\venv\Scripts\pyinstaller.exe --noconfirm --clean --log-level ERROR --console --name engine --distpath $out --workpath build\work --specpath build `
