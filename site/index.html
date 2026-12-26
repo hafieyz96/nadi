@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nadi for Windows</title>
-<meta name="description" content="Nadi follows the music on your PC, finds its timed lyrics and turns them into a lyric video. Free and open source, for Windows.">
+<meta name="description" content="Nadi follows the music on your PC and turns its lyrics into a lyric video. Free and open source, for Windows.">
 <link rel="canonical" href="https://nadi.newra.app/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://nadi.newra.app/">
@@ -12,113 +12,97 @@
 <meta property="og:description" content="Lyrics that move with your music. Free and open source.">
 <meta property="og:image" content="https://nadi.newra.app/img/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#1e080c">
+<meta name="theme-color" content="#230b26">
 <link rel="icon" href="favicon.ico" sizes="any">
-<link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#views">Skip the show</a>
+<nav aria-label="Main">
+  <a class="brand" href="#show"><img src="img/nadi.png" width="36" height="36" alt="">Nadi</a>
+  <a href="#views">Views</a><a href="#install">Install</a><a href="https://github.com/hafieyz96/nadi">GitHub</a>
+  <button id="sound" type="button" aria-pressed="false"><span class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="soundtext">Sound off</span></button>
+</nav>
 
-<header class="stage" id="stage">
-  <canvas id="film" role="img" aria-label="Demo: words of a lyric fly in one after another over moving light, with a pulse line below them"></canvas>
-  <nav aria-label="Main">
-    <a class="brand" href="#top"><img src="img/nadi.png" width="36" height="36" alt="">Nadi</a>
-    <a href="#views">Views</a>
-    <a href="#install">Install</a>
-    <a href="#privacy">Privacy</a>
-    <a href="https://github.com/hafieyz96/nadi">GitHub</a>
-  </nav>
-  <div class="looks" role="group" aria-label="Style of the demo">
-    <span id="looks"></span>
-    <button id="pause" type="button">Pause</button>
-  </div>
-</header>
-
-<main id="main">
-<section class="band lead" id="top">
-  <div>
-    <h1>Lyrics that move with your music</h1>
-    <p>Play a song in your browser or music app. Nadi finds its timed lyrics and turns them into a lyric video on your PC, with no browser extension.</p>
-  </div>
-  <div class="get">
-    <a class="button" data-download href="https://github.com/hafieyz96/nadi/releases/download/v1.1.0/NadiSetup.exe">Download for Windows</a>
-    <p>Version <span data-version>1.1.0</span>, <span data-size>15.5 MB</span>. Free and open source.<br>Tested on 64-bit Windows 11 with Chrome and Edge.</p>
-    <p id="elsewhere" hidden>Nadi runs on Windows only. Open this page on your PC to install it.</p>
-  </div>
-</section>
-
-<section class="band views" id="views">
-  <h2>Three ways to watch</h2>
-  <figure class="widget">
-    <img src="img/widget.webp" width="900" height="570" alt="The Nadi widget: large green lyrics over rays of light, with a time bar and player controls below">
-    <figcaption><h3>Widget</h3><p>A small card with the lyrics and the controls of your player. Move the lyrics earlier or later with − and +.</p></figcaption>
-  </figure>
-  <figure class="desk">
-    <div class="screen" role="img" aria-label="Drawing: lyrics on a wallpaper, behind an open window">
-      <b>stay a <i>little</i></b><b><i>longer</i></b><span class="window"></span><span class="taskbar"></span>
+<main>
+<section id="show" aria-label="Live demo">
+  <div class="pin">
+    <div class="stage" id="stage"><iframe id="nadi" src="stage.html" title="Nadi's visualizer, drawing the song of this page" tabindex="-1"></iframe></div>
+    <div class="dock">
+      <div class="acts" id="acts">
+        <article>
+          <div><h1>Lyrics that move with your music</h1><p>Nadi listens to the song on your PC and turns it into a live lyric video. What you see above is Nadi itself.</p></div>
+          <div class="play"><button class="big" id="start" type="button">Turn on the sound</button><a class="big plain" data-download href="https://github.com/hafieyz96/nadi/releases/download/v1.1.0/NadiSetup.exe">Download for Windows</a></div>
+        </article>
+        <article>
+          <div><h2>It hears every hit</h2><p>Kick, snare and drops shake the picture. Play along with the pads or the keys on them.</p></div>
+          <div class="play pads" id="pads"></div>
+        </article>
+        <article>
+          <div><h2>It knows who is playing</h2><p>Bass on the left, drums in the middle, guitar or keys on the right. Join the band: every note here fits the song.</p></div>
+          <div class="play keys" id="keys"></div>
+        </article>
+        <article>
+          <div><h2>It flies with the solo</h2><p>A light follows the notes of the lead. Slide here, or move your mouse over the picture, and the solo is yours.</p></div>
+          <div class="play"><div class="ribbon" id="ribbon" role="slider" tabindex="0" aria-label="Pitch of the solo" aria-valuemin="0" aria-valuemax="14" aria-valuenow="7"><i></i><span>Slide to play the solo</span></div></div>
+        </article>
+        <article>
+          <div><h2>It holds the scream</h2><p>When a voice holds a note, the word stretches with it. Hold the button and let it out.</p></div>
+          <div class="play"><button class="big scream" id="scream" type="button">Hold to scream <kbd>L</kbd></button></div>
+        </article>
+        <article>
+          <div><h2>23 styles. Pick your mood</h2><p>On your PC, Nadi picks what suits the song. Here the choice is yours.</p></div>
+          <div class="play styles" id="styles"></div>
+        </article>
+      </div>
+      <div class="player">
+        <button id="toggle" type="button" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button>
+        <div class="song" id="song" role="group" aria-label="Parts of the song"></div>
+        <label for="energy">Energy <output id="level">Hard</output></label><input id="energy" type="range" min="0" max="4" step="1" value="3">
+      </div>
     </div>
-    <figcaption><h3>Desktop</h3><p>Only the words, on your wallpaper and below your windows. Clicks go through them.</p></figcaption>
-  </figure>
-</section>
-
-<figure class="cinema">
-  <img src="img/cinema.webp" width="1920" height="854" loading="lazy" alt="Nadi in cinema view: the word STAY fills the screen, with light and thin moving lines around it">
-  <figcaption class="band"><h3>Cinema</h3><p>A full screen lyric video. Press <kbd>F</kbd> to open it and <kbd>Esc</kbd> to leave.</p></figcaption>
-</figure>
-
-<section class="band hears">
-  <h2>It listens, so the picture fits the song</h2>
-  <dl>
-    <div class="big"><dt>23 styles, 18 ways to move</dt><dd>Auto picks what suits the song. A soft song by a metal band gets a soft look. You can also choose for yourself.</dd></div>
-    <div><dt>Hits you can see</dt><dd>In heavy songs the picture jumps on the kick and the snare. Calm songs stay calm.</dd></div>
-    <div><dt>A band above the words</dt><dd>Drums, bass, and guitar or piano appear when Nadi hears them. It guesses from the finished mix, so it is sometimes wrong.</dd></div>
-    <div><dt>Long notes and solos</dt><dd>A held word stretches for as long as the voice lasts. In a solo, a light follows the notes.</dd></div>
-    <div><dt>Lyrics that find their timing</dt><dd>When Nadi is sure that the lyrics are off, it moves them to match the voice.</dd></div>
-    <div><dt>Whole albums on YouTube</dt><dd>If the description lists the songs with times, each one gets its own title, lyrics and style.</dd></div>
-  </dl>
-  <p class="keys"><span><kbd>Space</kbd> play or pause</span><span><kbd>S</kbd> style</span><span><kbd>V</kbd> visualizer</span><span><kbd>A</kbd> animation</span><span><kbd>B</kbd> instruments</span><span><kbd>K</kbd> knobs</span></p>
-</section>
-
-<section class="band install" id="install">
-  <div>
-    <h2>Install Nadi</h2>
-    <ol>
-      <li><h3>Download and open NadiSetup.exe</h3><p>It installs for you only and does not ask for administrator rights.</p></li>
-      <li><h3>If Windows shows “Windows protected your PC”</h3><p>Choose <b>More info</b>, then <b>Run anyway</b>. Windows shows this because the installer is not signed yet. You can check the file first, as shown here.</p></li>
-      <li><h3>Play a song</h3><p>Nadi stays near the clock. Right-click its icon for the settings. To remove Nadi, go to Settings, then Apps.</p></li>
-    </ol>
-    <a class="button" data-download href="https://github.com/hafieyz96/nadi/releases/download/v1.1.0/NadiSetup.exe">Download for Windows</a>
   </div>
-  <aside>
-    <h3>Check your download</h3>
-    <p>Open PowerShell and run this:</p>
-    <pre><code id="command">Get-FileHash "$HOME\Downloads\NadiSetup.exe"</code></pre>
-    <button id="copy" type="button">Copy command</button>
-    <p>For version <span data-version>1.1.0</span>, the hash must be:</p>
-    <p class="hash" data-hash>8cf6d6edc0098b5e4b11ba972caca2ac485aeb5f880acfcc43299ed637398f9c</p>
-    <p>Capital and small letters do not matter. The file comes straight from <a href="https://github.com/hafieyz96/nadi/releases">the releases on GitHub</a>, next to the source code.</p>
-  </aside>
 </section>
 
-<section class="band privacy" id="privacy">
-  <h2>What Nadi sends</h2>
-  <div>
-    <p><b>No sound is saved.</b> Nadi listens to what the PC plays to move the picture, and the sound stays on your PC.</p>
-    <p><b>Artist and title</b> go to <a href="https://lrclib.net">LRCLIB</a> to find lyrics, and to NetEase Cloud Music if LRCLIB has no timed ones.</p>
-    <p><b>The artist</b> goes to <a href="https://musicbrainz.org">MusicBrainz</a> to choose a style.</p>
-    <p><b>For long music videos</b> of ten minutes or more, the title and channel go to YouTube to find the song list.</p>
-    <p>You can turn all of this off with <b>Find lyrics online</b> in Nadi, and use your own .lrc or .srt files.</p>
-    <p>This website has no cookies and no analytics. It asks GitHub for the newest version number, and the download comes from GitHub.</p>
+<section class="views" id="views">
+  <h2>Three ways to watch</h2>
+  <figure class="widget"><img src="img/widget.webp" width="900" height="570" alt="The Nadi widget: large green lyrics, a time bar and player controls"><figcaption><h3>Widget</h3><p>A small card with the lyrics and the controls of your player.</p></figcaption></figure>
+  <figure class="desk"><div class="screen" role="img" aria-label="Drawing: lyrics on a wallpaper, behind an open window"><b>stay a <i>little</i></b><b><i>longer</i></b><span class="window"></span><span class="taskbar"></span></div><figcaption><h3>Desktop</h3><p>Only the words, on your wallpaper and below your windows.</p></figcaption></figure>
+  <figure class="cinema"><img src="img/cinema.webp" width="1920" height="854" loading="lazy" alt="Nadi in cinema view: the word STAY fills the screen"><figcaption><h3>Cinema</h3><p>A full screen lyric video. Press <kbd>F</kbd> to open it.</p></figcaption></figure>
+</section>
+
+<canvas id="wave" aria-hidden="true"></canvas>
+
+<section class="install" id="install">
+  <h2>Now play your own songs</h2>
+  <ol>
+    <li><h3>Download</h3><p>Open NadiSetup.exe. It needs no administrator rights.</p></li>
+    <li><h3>Allow it</h3><p>If Windows shows “Windows protected your PC”, choose <b>More info</b>, then <b>Run anyway</b>. The installer is not signed yet.</p></li>
+    <li><h3>Press play</h3><p>Play a song in your browser or music app. Nadi does the rest.</p></li>
+  </ol>
+  <div class="get">
+    <a class="big" data-download href="https://github.com/hafieyz96/nadi/releases/download/v1.1.0/NadiSetup.exe">Download for Windows</a>
+    <p>Version <span data-version>1.1.0</span>, <span data-size>15.5 MB</span>. Free and open source. Tested on 64-bit Windows 11 with Chrome and Edge.</p>
   </div>
+  <section class="sends" id="privacy">
+    <h2>What Nadi sends</h2>
+    <ul>
+      <li><h3>Your sound stays with you</h3><p>Nadi listens to what your PC plays, but saves no sound.</p></li>
+      <li><h3>Artist and title</h3><p>Go to <a href="https://lrclib.net">LRCLIB</a> to find lyrics, and to NetEase Cloud Music if there are no timed ones.</p></li>
+      <li><h3>The artist</h3><p>Goes to <a href="https://musicbrainz.org">MusicBrainz</a> to choose a style.</p></li>
+      <li><h3>Long music videos</h3><p>From ten minutes on, the title and channel go to YouTube to find the song list.</p></li>
+    </ul>
+    <p>You can turn this off with <b>Find lyrics online</b> in Nadi. This website has no cookies and no analytics.</p>
+  </section>
 </section>
 </main>
 
-<footer class="band">
-  <p class="brand"><img src="img/nadi.png" width="36" height="36" alt="">Nadi</p>
+<footer>
+  <div class="letters" id="letters"></div>
   <p><a href="https://github.com/hafieyz96/nadi">Source code</a><a href="https://github.com/hafieyz96/nadi/releases">All versions</a><a href="https://github.com/hafieyz96/nadi/issues">Report a problem</a><a href="https://github.com/hafieyz96/nadi/blob/main/LICENSE">MIT licence</a></p>
-  <p>Lyrics belong to their owners and are not part of Nadi.</p>
 </footer>
+<script src="looks.js"></script>
+<script src="music.js"></script>
 <script src="site.js"></script>
 </body>
 </html>

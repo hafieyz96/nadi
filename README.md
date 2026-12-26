@@ -87,7 +87,11 @@ Expand-Archive build\wv2.zip build\nuget\wv2
 
 ## Website
 
-`site/` holds the download page, meant for `nadi.newra.app`. It is plain HTML, CSS and JavaScript with no build step: upload what is in the folder to any web host with HTTPS. The page asks GitHub for the newest release, so its version, download link and hash follow by themselves. The ones written in `site/index.html` are shown when GitHub does not answer; bring them up to date now and then.
+`site/` holds the website, meant for `nadi.newra.app`. It is plain HTML, CSS and JavaScript: put the folder on any web host with HTTPS. It asks GitHub for the newest release, so its version and download link follow by themselves.
+
+The picture on the page is Nadi itself: `python build_site.py` makes `site/stage.html` from `web/app.html` and `engine/Styles.txt`. Run it after a change to either. `site/music.js` makes the song, `site/site.js` tells the picture what plays, and `site/stage.js` receives it.
+
+[Deploy it to DigitalOcean](https://cloud.digitalocean.com/apps/new?repo=https://github.com/hafieyz96/nadi/tree/main) as a static site; `.do/deploy.template.yaml` holds the settings.
 
 To see it on your PC: `python -m http.server -d site`, then open `http://localhost:8000`.
 
