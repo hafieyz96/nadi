@@ -85,6 +85,16 @@ Expand-Archive build\wv2.zip build\nuget\wv2
 | `engine/` | Finds lyrics, times the words, chooses style and motion |
 | `web/app.html` | Draws everything |
 
+## Website
+
+`site/` holds the website, meant for `nadi.newra.app`. It is plain HTML, CSS and JavaScript: put the folder on any web host with HTTPS. It asks GitHub for the newest release, so its version and download link follow by themselves.
+
+The picture on the page is Nadi itself: `python build_site.py` makes `site/stage.html` from `web/app.html` and `engine/Styles.txt`. Run it after a change to either. `site/music.js` makes the song, `site/site.js` tells the picture what plays, and `site/stage.js` receives it.
+
+[Deploy it to DigitalOcean](https://cloud.digitalocean.com/apps/new?repo=https://github.com/hafieyz96/nadi/tree/main) as a static site; `.do/deploy.template.yaml` holds the settings.
+
+To see it on your PC: `python -m http.server -d site`, then open `http://localhost:8000`.
+
 ## Licence
 
 [MIT](LICENSE). The installer also holds Python, Pillow, PyYAML, the PyInstaller loader and the WebView2 SDK; their licences are in its `licenses` folder. Lyrics belong to their owners and are not part of this project.
