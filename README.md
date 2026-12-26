@@ -85,6 +85,12 @@ Expand-Archive build\wv2.zip build\nuget\wv2
 | `engine/` | Finds lyrics, times the words, chooses style and motion |
 | `web/app.html` | Draws everything |
 
+## Website
+
+`site/` holds the download page, meant for `nadi.newra.app`. It is plain HTML, CSS and JavaScript with no build step: upload what is in the folder to any web host with HTTPS. The page asks GitHub for the newest release, so its version, download link and hash follow by themselves. The ones written in `site/index.html` are shown when GitHub does not answer; bring them up to date now and then.
+
+To see it on your PC: `python -m http.server -d site`, then open `http://localhost:8000`.
+
 ## Licence
 
 [MIT](LICENSE). The installer also holds Python, Pillow, PyYAML, the PyInstaller loader and the WebView2 SDK; their licences are in its `licenses` folder. Lyrics belong to their owners and are not part of this project.
