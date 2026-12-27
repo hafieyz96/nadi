@@ -1,0 +1,11 @@
+{
+  // Cloudflare serves the website in site/. It has nothing to build and no Worker code.
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "nadi",
+  "compatibility_date": "2026-12-26",
+  "assets": { "directory": "./site" },
+  // Cloudflare makes the DNS record and the HTTPS certificate itself.
+  "routes": [{ "pattern": "nadi.newra.app", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}
