@@ -91,7 +91,7 @@ Expand-Archive build\wv2.zip build\nuget\wv2
 
 The picture on the page is Nadi itself: `python build_site.py` makes `site/stage.html` from `web/app.html` and `engine/Styles.txt`. Run it after a change to either. `site/music.js` makes the song, `site/site.js` tells the picture what plays, and `site/stage.js` receives it.
 
-[Deploy it to DigitalOcean](https://cloud.digitalocean.com/apps/new?repo=https://github.com/hafieyz96/nadi/tree/main) as a static site; `.do/deploy.template.yaml` holds the settings.
+Cloudflare serves it from the Worker `nadi`; `wrangler.jsonc` holds the settings. With this repository connected to that Worker (Workers Builds), every push to `main` puts the site live.
 
 To see it on your PC: `python -m http.server -d site`, then open `http://localhost:8000`.
 

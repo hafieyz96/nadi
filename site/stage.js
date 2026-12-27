@@ -41,6 +41,8 @@ VIZ.slabs=(L,e)=>{
   for(let i=0;i<n;i++){const h=H*.012+tall(i,n)*H*.46*Math.min(1.1,e);caps[i]=Math.max(h,caps[i]-(H*.0035+(caps[i]-h)*.03));g.fillStyle=q;g.fillRect(i*w+w*.09,y-h,w*.82,h);g.fillStyle=rgb(L.on||L.accent,.9);g.fillRect(i*w+w*.09,y-caps[i]-5*Z,w*.82,3.4*Z)}
 };
 for(const [name,up] of [['lines',.24],['sea',.12]]){const was=VIZ[name];VIZ[name]=(L,e)=>{g.save();g.translate(0,H*(1-up));g.scale(1,1.8);g.translate(0,-H);was(L,e);g.restore()}}
+// On a phone the band stands below the menu of the page.
+const band=players;players=L=>{g.save();if(innerWidth<600)g.translate(0,38*W/innerWidth);band(L);g.restore()};
 relook();setView('cinema');
 const fonts=['300 40px Outfit','800 40px Outfit','300 40px Barlow','800 40px Barlow','700 40px Cinzel'];
 Promise.all(fonts.map(f=>document.fonts.load(f).catch(()=>0))).then(()=>{laid.clear();sprites.clear();parent.postMessage('ready','*')});
