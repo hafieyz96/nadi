@@ -50,7 +50,7 @@ function frame(){
       animate:calm.matches?'lowest':'auto',level:calm.matches?0:level,impact:calm.matches?.1:heat,kicks:n.kicks,kickPower,snares:n.snares,snarePower,drops:n.drops,
       paused:!Music.playing,idle:Music.playing?'':'pause',moment:[cry,cries,solo,pitch,notes,solo&&t<bendTill?bend:0],band:shownPart===2||shownPart===1?[1,...band.slice(1,7),+(shownPart===2),band[8],band[9],shownPart===2?band[10]:0,...band.slice(11)]:null}});
   }
-  dance(levels,t);
+  dance(levels,t);glide();
 }
 // ---- the rest of the page moves with the same beat
 const meter=[...document.querySelectorAll('.meter i')],letters=$('letters'),wave=$('wave'),ink=wave.getContext('2d'),line=new Float32Array(1024),throbs=[...document.querySelectorAll('.throb,.big,.widget img,.screen')];
@@ -60,7 +60,6 @@ function dance(v,t){
   const hop=calm.matches||!Music.playing?0:Math.exp(-Math.max(0,t-beatAt)*7);
   meter.forEach((e,i)=>e.style.transform=`scaleY(${(.18+.82*(Music.sound?v[i*6+1]:0)).toFixed(2)})`);
   const size=`scale(${(1+.022*hop).toFixed(4)})`;for(const e of throbs)e.style.transform=size;
-  $('song').style.setProperty('--at',`${((t-started)/(Music.BAR*8)%1*100).toFixed(1)}%`);
   if(footOn&&!calm.matches)spans.forEach((e,i)=>{e.style.transform=`scaleY(${(.55+.5*Math.max(v[i*5+1],v[i*5+3])).toFixed(3)})`});
   if(waveOn){
     const W=wave.width,H=wave.height;ink.clearRect(0,0,W,H);Music.wave(line);const c=getComputedStyle(wave).color,bars=calm.matches?0:1;ink.fillStyle=ink.strokeStyle=c;
@@ -73,27 +72,40 @@ wave.onpointermove=e=>{pull=e.offsetX/wave.clientWidth};wave.onpointerleave=()=>
 letters.querySelectorAll('button').forEach((b,i)=>{b.onpointerenter=()=>hit('keys',[57,64,69,76][i],.7);b.onclick=()=>hit('guitar',[45,48,50,52][i],.6,true)});
 
 // ---- scrolling goes through the parts of the song
-const show=$('show'),parts=[...$('acts').children];let onStage=true;
+const show=$('show'),pin=show.firstElementChild,parts=[...$('acts').children],REST=.3;let onStage=true,step=1,end=1,sway=0,at=0,drawn=-1,ticked=0;
+// The sizes come from the pinned screen, not from innerHeight, which jumps when a phone hides its address bar.
+function measure(){
+  end=show.offsetHeight-pin.offsetHeight;step=end/(ACTS.length-1+REST);
+  const free=$('acts').clientHeight-Math.max(...parts.map(p=>{const r=[...p.children].map(c=>c.getBoundingClientRect());return Math.max(...r.map(q=>q.bottom))-Math.min(...r.map(q=>q.top))}));
+  sway=clamp(free,10,120);drawn=-1;scrolled();
+}
+// The words and the bar follow every bit of scrolling, a little softened, so a mouse wheel does not make them jump.
+function glide(){
+  const now=performance.now(),to=clamp((scrollY-show.offsetTop)/step,0,ACTS.length-1+REST),soft=calm.matches?1:1-Math.exp(-(now-ticked)/70);ticked=now;
+  at+=(to-at)*soft;if(Math.abs(to-at)<.001)at=to;if(at===drawn)return;drawn=at;
+  parts.forEach((p,k)=>{p.style.transform=calm.matches?'none':`translateY(${(clamp(k-at,-.5,.5)*sway).toFixed(1)}px)`});
+  [...$('song').children].forEach((b,k)=>b.style.setProperty('--done',clamp(at-k+.5).toFixed(3)));
+  const i=clamp(Math.round(at),0,ACTS.length-1);if(i!==act)setAct(i);
+}
 $('song').innerHTML=ACTS.map((a,i)=>`<button type="button" data-i="${i}">${a.name}</button>`).join('');
-$('song').onclick=e=>{const i=e.target.dataset.i;if(i)scrollTo({top:show.offsetTop+i*innerHeight,behavior:calm.matches?'auto':'smooth'})};
+$('song').onclick=e=>{const i=e.target.dataset.i;if(i)scrollTo({top:show.offsetTop+i*step,behavior:calm.matches?'auto':'smooth'})};
 function setAct(i){
   act=i;Music.want=i;if(!setAct.hand){level=ACTS[i].energy;tell()}
-  parts.forEach((p,k)=>{p.inert=k!==i;p.classList.toggle('on',k===i);p.classList.toggle('past',k<i)});
+  parts.forEach((p,k)=>{p.inert=k!==i;p.classList.toggle('on',k===i)});
   [...$('song').children].forEach((b,k)=>{if(k===i)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')});
   if(i!==4)scream(false);if(i!==3)Music.mine=null;
 }
 function scrolled(){
-  const y=scrollY-show.offsetTop,i=clamp(Math.round(y/innerHeight),0,ACTS.length-1);if(i!==act)setAct(i);
-  const far=y>innerHeight*(ACTS.length-.6);if(far!==scrolled.far){scrolled.far=far;Music.far=far}
-  onStage=y<innerHeight*ACTS.length;document.querySelector('nav').classList.toggle('solid',y>innerHeight*ACTS.length-70);
+  const y=scrollY-show.offsetTop,P=pin.offsetHeight,far=y>end+P*.4;if(far!==scrolled.far){scrolled.far=far;Music.far=far}
+  onStage=y<end+P;document.querySelector('nav').classList.toggle('solid',y>end+P-70);
 }
-addEventListener('scroll',scrolled,{passive:true});addEventListener('resize',scrolled);
+addEventListener('scroll',scrolled,{passive:true});addEventListener('resize',measure);document.fonts?.ready.then(measure);
 function tell(){$('energy').value=level;$('level').textContent=LEVELS[level];Music.energy=level}
 $('energy').oninput=e=>{setAct.hand=true;level=+e.target.value;tell()};
 
 // ---- sound, pause
 async function sound(on){
-  await Music.turn(on);Music.far=!!scrolled.far;$('sound').setAttribute('aria-pressed',on);$('soundtext').textContent=on?'Sound on':'Sound off';$('start').textContent=on?'Turn off the sound':'Turn on the sound';
+  await (turning=Music.turn(on));Music.far=!!scrolled.far;$('sound').setAttribute('aria-pressed',on);$('soundtext').textContent=on?'Sound on':'Sound off';$('start').textContent=on?'Turn off the sound':'Turn on the sound';
 }
 $('sound').onclick=$('start').onclick=()=>{if(!Music.playing)pause(false);sound(!Music.sound)};
 const ICON={play:'M7 4.500v15l12-7.500z',pause:'M7 4.500h3.500v15H7zM13.500 4.500H17v15h-3.500z'};
@@ -105,6 +117,10 @@ async function hit(type,...a){
   if(!Music.playing)return;if(!Music.sound&&type!=='keys')await sound(true);
   Music.cue(type,Music.now(),...a);
 }
+// A finger that turns out to be scrolling did not ask for sound.
+let quiet=false,turning=null;
+addEventListener('pointerdown',()=>{quiet=!Music.sound},true);
+addEventListener('pointercancel',async()=>{if(quiet){quiet=false;await turning;if(Music.sound)sound(false)}},true);
 const PADS=[['kick','Kick','A',[1]],['snare','Snare','S',[1]],['hat','Hi-hat','D',[.9]],['crash','Crash','F',[1]]];
 $('pads').innerHTML=PADS.map(([t,name,k])=>`<button type="button" data-t="${t}">${name}<kbd>${k}</kbd></button>`).join('');
 const KEYS='ASDFGHJK';$('keys').innerHTML=Music.SCALE.map((m,i)=>`<button type="button" data-i="${i}" aria-label="Note ${i+1}" style="--h:${40+i*8.5}%"><kbd>${KEYS[i]}</kbd></button>`).join('');
@@ -159,5 +175,5 @@ fetch('https://api.github.com/repos/hafieyz96/nadi/releases/latest').then(r=>r.o
 }).catch(()=>{});
 addEventListener('message',e=>{if(e.source===box.contentWindow&&e.data==='ready')ready=true});
 box.addEventListener('load',()=>{ready=true});
-wear(1);setAct(0);scrolled();pause(false);$('toggle').querySelector('path').setAttribute('d',ICON.pause);requestAnimationFrame(frame);
+wear(1);setAct(0);measure();pause(false);$('toggle').querySelector('path').setAttribute('d',ICON.pause);requestAnimationFrame(frame);
 }
