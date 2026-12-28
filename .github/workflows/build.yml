@@ -37,7 +37,9 @@ jobs:
           $kit="${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
           & $kit reset
           & $kit test -appxpackagepath "$PWD\dist\Nadi.msix" -reportoutputpath "$PWD\build\certification.xml"
-          ([xml](Get-Content build\certification.xml)).SelectNodes('//TEST')|ForEach-Object {"$($_.RESULT.InnerText)  $($_.NAME)"}
+          ([xml](Get-Content build\certification.xml)).SelectNodes('//TEST')|ForEach-Object {
+            "$($_.RESULT.InnerText)  $($_.NAME)"
+            if($_.RESULT.InnerText -ne 'PASS'){$_.SelectNodes('.//MESSAGE')|ForEach-Object {"      $($_.TEXT)"}}}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
