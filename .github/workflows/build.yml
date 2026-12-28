@@ -27,6 +27,8 @@ jobs:
         run: .\build.ps1
       - name: Test the engine
         run: build\venv\Scripts\python tests\check.py
+      - name: Compare the hearing of the website with that of the app
+        run: node tests/ear.js
       - name: Pack for the Microsoft Store
         run: .\store\pack.ps1
       - name: Install and start the package

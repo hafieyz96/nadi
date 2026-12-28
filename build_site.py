@@ -1,6 +1,10 @@
-"""Make site/stage.html from web/app.html and Styles.txt, so that the website shows the real Nadi. Run it after a change to either."""
-import json
+"""Make the parts of the website that come from the app. Run it after a change to web/ or engine/.
+
+site/stage.html is the picture on the first page. site/live.html is the live view: the page of the app, with the engine in
+site/app/engine.zip and the hearing in ear.js, which the browser extension uses too."""
+import json,shutil,zipfile
 from pathlib import Path
+import yaml
 repo=Path(__file__).parent;out=repo/'site/stage.html'
 page=(repo/'web/app.html').read_text(encoding='utf-8');styles=(repo/'engine/Styles.txt').read_text(encoding='utf-8')
 def swap(a,b):
@@ -20,3 +24,28 @@ swap("const bar=view==='cinema'?",'const bar=false?')
 swap("setView(new URLSearchParams(location.search).get('view')||'widget')","setView('cinema')")
 swap('</script></body>','</script><script src="stage.js"></script></body>')
 out.write_text(page,encoding='utf-8')
+
+# ---- the live view
+page=(repo/'web/app.html').read_text(encoding='utf-8')
+swap('<title>Nadi</title>',"""<title>Nadi live view</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Watch the lyrics of your music move, in your browser.">
+<link rel="canonical" href="https://nadi.newra.app/live"><meta name="theme-color" content="#230b26"><link rel="icon" href="favicon.ico" sizes="any">""")
+swap('</style></head>','</style><link rel="stylesheet" href="app/live.css"></head>')
+page=page.replace('"Segoe Fluent Icons","Segoe MDL2 Assets"','"Segoe Fluent Icons","Segoe MDL2 Assets","Nadi Icons"')
+swap('Nadi follows YouTube, Spotify and other players on this PC','Nadi follows the tab with your music')
+i=page.index("fetch('/styles.txt').then(r=>r.text()).then(t=>{");j=page.index('\n});',i)
+body=page[i+len("fetch('/styles.txt').then(r=>r.text()).then(t=>{"):j];page=page[:i]+'function wear(t){'+body+'\n}'+page[j+4:]
+swap("const events=new EventSource('/events');",'const events={};')
+swap("function act(what){fetch('/act',{method:'POST',headers:{'X-Nadi':'1'},body:what}).catch(()=>{})}",'function act(what){Live.act(what)}')
+swap("const host=m=>window.chrome?.webview?.postMessage(m);",'const host=m=>Live.host(m);')
+swap("window.chrome?.webview?.addEventListener('message',e=>setView(e.data));",'')
+swap("setView(new URLSearchParams(location.search).get('view')||'widget')","setView('cinema')")
+swap('</script></body>','\nconst STYLES='+json.dumps(styles,ensure_ascii=False)+';\n</script><script src="app/live.js"></script></body>')
+(repo/'site/live.html').write_text(page,encoding='utf-8')
+for folder in ('site/app','extension'):
+    for name in ('ear.js','collect.js'):shutil.copyfile(repo/'web'/name,repo/folder/name)
+with zipfile.ZipFile(repo/'site/app/engine.zip','w',zipfile.ZIP_DEFLATED) as z:
+    # Styles.txt is not in it: live.js sends it, with fonts that this computer has.
+    files=[(p.name,p) for p in sorted((repo/'engine').glob('*.py'))]+[('live.py',repo/'web/live.py')]
+    files+=[('yaml/'+p.name,p) for p in sorted(Path(yaml.__file__).parent.glob('*.py'))]
+    for name,p in files:z.writestr(zipfile.ZipInfo(name),p.read_text(encoding='utf-8'),zipfile.ZIP_DEFLATED)
