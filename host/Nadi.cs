@@ -254,7 +254,7 @@ class Shell:Form {
         if(m.Msg==wake&&wake!=0){Go(set.mode=="cinema"?"cinema":"widget");return;}
         if(m.Msg==0x2E0&&set.mode!="cinema"){ // Another scale: the monitor changed.
             var r=(Win.Rect)Marshal.PtrToStructure(m.LParam,typeof(Win.Rect));
-            var size=Wanted((m.WParam.ToInt32()&0xFFFF)/96.0);
+            var size=Wanted((m.WParam.ToInt32()&0xFFFF)/96.0,Screen.FromRectangle(Rectangle.FromLTRB(r.l,r.t,r.r,r.b)).WorkingArea);
             Win.SetWindowPos(Handle,IntPtr.Zero,r.l,r.t,size.Width,size.Height,0x14);return;
         }
         base.WndProc(ref m);
@@ -272,8 +272,10 @@ class Shell:Form {
         if(ending)return;
         ending=true;order.Stop();tray.Visible=false;Save();engine.Stop();
     }
-    Size Wanted(double scale) {
+    Size Wanted(double scale,Rectangle area) {
         double w=set.mode=="desktop"?1152*set.size:720,h=set.mode=="desktop"?620*set.size:456;
+        // On a screen that is too narrow for them, such as an upright one, the lyrics get smaller, so that no word is cut off.
+        if(set.mode=="desktop")scale=Math.Min(scale,Math.Min(area.Width/w,area.Height/h));
         return new Size((int)Math.Round(w*scale),(int)Math.Round(h*scale));
     }
     void Place() {
@@ -285,7 +287,7 @@ class Shell:Form {
             var area=(known?Screen.FromPoint(new Point(at[0]+100,at[1]+60)):Screen.PrimaryScreen).WorkingArea;
             // First onto that monitor, because its scale decides the size.
             Location=known&&area.Contains(at[0]+100,at[1]+60)?new Point(at[0],at[1]):area.Location;
-            var size=Wanted(IsHandleCreated?Win.GetDpiForWindow(Handle)/96.0:1);
+            var size=Wanted(IsHandleCreated?Win.GetDpiForWindow(Handle)/96.0:1,area);
             Size=size;
             if(!known||!area.IntersectsWith(Bounds)||!area.Contains(Left+100,Top+60))
                 Location=new Point(area.Left+(area.Width-size.Width)/2,set.mode=="desktop"?area.Top+(area.Height-size.Height)/2:area.Bottom-size.Height-24);
@@ -370,7 +372,7 @@ class Shell:Form {
         try {
             // Twice, because the scale of the new screen decides the size, and Windows tells it only there.
             for(int i=0;i<2;i++){
-                var size=Wanted(Win.GetDpiForWindow(Handle)/96.0);
+                var size=Wanted(Win.GetDpiForWindow(Handle)/96.0,b);
                 int x=spot.X-size.Width/2,y=spot.Y-size.Height/2;
                 if(!known){x=Inside(x,size.Width,b.Left,b.Width);y=Inside(y,size.Height,b.Top,b.Height);}
                 Bounds=new Rectangle(x,y,size.Width,size.Height);
@@ -411,9 +413,9 @@ class Shell:Form {
     }
     async void Player(string what) {try{await media.Order(what,0);}catch(Exception){}}
     void Pin(bool on) {set.top=on;Arrange();Send();Save();}
-    void Shift(bool on) {moving=on;Style();Arrange();Send();Save();}
+    void Shift(bool on) {moving=on;if(!on&&set.mode=="desktop")Resize_();Style();Arrange();Send();Save();}
     void Resize_() {
-        var middle=new Point(Left+Width/2,Top+Height/2);var size=Wanted(Win.GetDpiForWindow(Handle)/96.0);
+        var middle=new Point(Left+Width/2,Top+Height/2);var size=Wanted(Win.GetDpiForWindow(Handle)/96.0,Screen.FromPoint(middle).WorkingArea);
         Bounds=new Rectangle(middle.X-size.Width/2,middle.Y-size.Height/2,size.Width,size.Height);Save();
     }
     static bool Starts() {using(var k=Registry.CurrentUser.OpenSubKey(RUN))return k!=null&&k.GetValue("Nadi")!=null;}
