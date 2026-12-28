@@ -38,6 +38,9 @@ static class Win {
     [DllImport("user32")] public static extern bool PostMessage(IntPtr h,int m,IntPtr w,IntPtr l);
     [DllImport("user32")] public static extern int GetDpiForWindow(IntPtr h);
     [DllImport("user32")] public static extern bool ReleaseCapture();
+    [DllImport("user32")] public static extern bool IsIconic(IntPtr h);
+    [DllImport("user32")] public static extern int GetWindowThreadProcessId(IntPtr h,out int process);
+    [DllImport("user32")] public static extern short GetAsyncKeyState(int key);
     [DllImport("user32")] public static extern IntPtr SendMessage(IntPtr h,int m,IntPtr w,IntPtr l);
 }
 
@@ -190,7 +193,7 @@ class Engine {
 
 class Settings {
     public string mode="widget";
-    public bool top=false,told=false;
+    public bool top=false,told=false,follow=true;
     public double size=1;
     public Dictionary<string,int[]> places=new Dictionary<string,int[]>();
 }
@@ -230,7 +233,7 @@ class Shell:Form {
         engine.Ready+=port=>Post(()=>Open(port));
         engine.Order+=(what,at)=>Post(async()=>{try{await media.Order(what,at);await Report();}catch(Exception){}});
         engine.Lost+=()=>Post(Recover);
-        order.Tick+=(s,e)=>Arrange();
+        order.Tick+=(s,e)=>{Follow();Arrange();};
         Place();
     }
     void Post(Action what) {try{if(IsHandleCreated&&!ending)BeginInvoke(what);}catch(InvalidOperationException){}}
@@ -333,6 +336,52 @@ class Shell:Form {
         }
     }
 
+    // Parts of Windows that come to the front for a moment: the taskbar, Start, Alt+Tab. They do not say which screen is in use.
+    static readonly string[] PASSING={"Shell_TrayWnd","Shell_SecondaryTrayWnd","NotifyIconOverflowWindow","TopLevelWindowForOverflowXamlIsland",
+        "XamlExplorerHostIslandWindow","MultitaskingViewFrame","ForegroundStaging","Windows.UI.Core.CoreWindow"};
+    // The screen that is in use: the one with the active window, or where the wallpaper was clicked. Null when that is not clear.
+    static Screen InUse() {
+        // Asked every time, because Windows also tells of a click since the last question. Left and right button only.
+        bool clicked=(Win.GetAsyncKeyState(1)|Win.GetAsyncKeyState(2))!=0;
+        var h=Win.GetForegroundWindow();
+        if(h==IntPtr.Zero||Win.IsIconic(h))return null;
+        int process;Win.GetWindowThreadProcessId(h,out process);
+        if(process==Process.GetCurrentProcess().Id)return null;
+        var c=Class(h);
+        // The wallpaper is one window over all screens.
+        if(c=="WorkerW"||c=="Progman")return clicked?Screen.FromPoint(Cursor.Position):null;
+        return PASSING.Contains(c)?null:Screen.FromHandle(h);
+    }
+    // The lyrics go to the screen in use. Every screen keeps its own place for them, as the middle of the window.
+    void Follow() {
+        if(!set.follow||set.mode!="desktop"||moving||!Visible||Screen.AllScreens.Length<2)return;
+        var to=InUse();
+        if(to==null)return;
+        var middle=new Point(Left+Width/2,Top+Height/2);
+        var from=Screen.FromPoint(middle);
+        if(from.DeviceName==to.DeviceName)return;
+        set.places["desktop "+from.DeviceName]=new[]{middle.X,middle.Y};
+        Rectangle a=from.WorkingArea,b=to.WorkingArea;
+        int[] at;
+        bool known=set.places.TryGetValue("desktop "+to.DeviceName,out at)&&at!=null&&at.Length==2&&b.Contains(at[0],at[1]);
+        // A screen without a place gets the same spot in proportion.
+        var spot=known?new Point(at[0],at[1]):new Point(b.Left+(int)((middle.X-a.Left)*(double)b.Width/a.Width),b.Top+(int)((middle.Y-a.Top)*(double)b.Height/a.Height));
+        placing=true;
+        try {
+            // Twice, because the scale of the new screen decides the size, and Windows tells it only there.
+            for(int i=0;i<2;i++){
+                var size=Wanted(Win.GetDpiForWindow(Handle)/96.0);
+                int x=spot.X-size.Width/2,y=spot.Y-size.Height/2;
+                if(!known){x=Inside(x,size.Width,b.Left,b.Width);y=Inside(y,size.Height,b.Top,b.Height);}
+                Bounds=new Rectangle(x,y,size.Width,size.Height);
+            }
+        } finally {placing=false;}
+        set.places["desktop"]=new[]{Left,Top};
+    }
+    static int Inside(int at,int size,int start,int room) {
+        return size>=room?start+(room-size)/2:Math.Max(start,Math.Min(at,start+room-size));
+    }
+
     // ---- the menu of the tray icon
     void Add(ToolStripItemCollection to,string text,Action what,bool check=false) {
         to.Add(new ToolStripMenuItem(text,null,(s,e)=>what()){Checked=check});
@@ -346,6 +395,7 @@ class Shell:Form {
         m.Add(new ToolStripSeparator());
         if(set.mode=="desktop"){
             Add(m,"Move the lyrics",()=>Shift(!moving),moving);
+            if(Screen.AllScreens.Length>1)Add(m,"Follow the screen I use",()=>{set.follow=!set.follow;Save();},set.follow);
             var sizes=new ToolStripMenuItem("Size of the lyrics");m.Add(sizes);
             foreach(var p in new[]{new KeyValuePair<string,double>("Small",.7),new KeyValuePair<string,double>("Normal",1),new KeyValuePair<string,double>("Large",1.35)}){
                 var v=p.Value;Add(sizes.DropDownItems,p.Key,()=>{set.size=v;Resize_();},Math.Abs(set.size-v)<.01);}

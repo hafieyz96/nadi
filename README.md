@@ -9,7 +9,7 @@ Lyrics that move with your music, on Windows. Nadi follows whatever plays on the
 ## Three views
 
 - **Widget**: a small card with the lyrics and player controls.
-- **Desktop**: only the words, on your wallpaper and below your windows. Clicks go through them. Right-click the Nadi icon near the clock to move them or go back.
+- **Desktop**: only the words, on your wallpaper and below your windows. Clicks go through them. Right-click the Nadi icon near the clock to move them or go back. With more than one screen they go to the screen you use: the one with the active window, or where you click the wallpaper. Each screen keeps its own place for them. Turn this off with *Follow the screen I use*.
 - **Cinema**: a full screen lyric video. `Esc` leaves it.
 
 There are 23 styles and 18 ways for the words to move. *Auto* picks what suits the song. *Visualizer* and *Animation* have their own buttons at the bottom. Animation has five levels, Lowest, Low, Medium, Hard and Hardcore, for how much the words and the picture move. On Auto it goes up and down with the song, and the button shows the level of this moment. Keys: `Space` play or pause, `S` style, `V` visualizer, `A` animation, `B` instruments, `K` knobs, `F` cinema, arrows jump 5 seconds.
