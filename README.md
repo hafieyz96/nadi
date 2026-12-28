@@ -85,6 +85,10 @@ Expand-Archive build\wv2.zip build\nuget\wv2
 | `engine/` | Finds lyrics, times the words, chooses style and motion |
 | `web/app.html` | Draws everything |
 
+## Microsoft Store
+
+`store/pack.ps1` packs the built program as `dist\Nadi.msix`. The Store signs it, so Windows shows no warning when people install it from there. `store/identity.json` holds the name and publisher that Partner Center gives. GitHub Actions builds both the installer and the package for every pull request, and installs and starts the package to check it.
+
 ## Website
 
 `site/` holds the website, meant for `nadi.newra.app`. It is plain HTML, CSS and JavaScript: put the folder on any web host with HTTPS. It asks GitHub for the newest release, so its version and download link follow by themselves.
