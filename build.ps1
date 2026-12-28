@@ -13,7 +13,7 @@ $meta="$env:WINDIR\System32\WinMetadata"
 & "$net\csc.exe" -nologo -optimize -target:winexe -platform:x64 "-out:$out\Nadi.exe" -win32icon:host\nadi.ico -win32manifest:host\app.manifest `
   "-r:$out\Microsoft.Web.WebView2.Core.dll" "-r:$out\Microsoft.Web.WebView2.WinForms.dll" -r:System.Web.Extensions.dll `
   "-r:$net\System.Runtime.dll" "-r:$net\System.Runtime.WindowsRuntime.dll" "-r:$net\System.Runtime.InteropServices.WindowsRuntime.dll" `
-  "-r:$meta\Windows.Foundation.winmd" "-r:$meta\Windows.Media.winmd" "-r:$meta\Windows.Storage.winmd" host\Nadi.cs
+  "-r:$meta\Windows.Foundation.winmd" "-r:$meta\Windows.ApplicationModel.winmd" "-r:$meta\Windows.Media.winmd" "-r:$meta\Windows.Storage.winmd" host\Nadi.cs
 if($LASTEXITCODE){throw 'Nadi.exe was not built'}
 & "$net\csc.exe" -nologo -optimize -platform:x64 "-out:$out\Spectrum.exe" host\Spectrum.cs host\Band.cs
 if($LASTEXITCODE){throw 'Spectrum.exe was not built'}

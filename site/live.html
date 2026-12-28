@@ -1,0 +1,883 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Nadi live view</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Watch the lyrics of your music move, in your browser.">
+<link rel="canonical" href="https://nadi.newra.app/live"><meta name="theme-color" content="#230b26"><link rel="icon" href="favicon.ico" sizes="any">
+<style>
+:root{--ink:255,255,255;--back:0,0,0;--accent:255,160,110}
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;font:13px "Segoe UI",sans-serif;color:rgb(var(--ink));user-select:none}
+body{position:relative}
+body.widget{border-radius:22px;clip-path:inset(0 round 22px);background:#0b0a10}
+body.cinema{background:#000}body.cinema.idle{cursor:none}
+body.light{--ink:44,34,38;--back:255,250,240}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;will-change:transform}
+#head,#dock,#sheet{transition:opacity .35s,transform .35s}
+.off{opacity:0!important;pointer-events:none!important}
+#head{position:absolute;left:24px;right:94px;top:18px;pointer-events:none}
+#title{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#artist,#note{opacity:.75;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hello{position:absolute;inset:0 0 40px;display:grid;place-content:center;text-align:center;pointer-events:none}
+#hello b{font:300 40px "Segoe UI Light","Segoe UI",sans-serif;letter-spacing:.02em}#hello span{margin-top:10px;opacity:.75;font-size:14px}
+#dock{position:absolute;left:0;right:0;bottom:0;padding:34px 20px 14px;background:linear-gradient(transparent,rgba(var(--back),.5))}
+.row{display:flex;align-items:center;gap:4px}.gap{flex:1}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:10px}
+button{min-width:38px;height:36px;padding:0 8px;cursor:pointer}
+button:hover{background:rgba(var(--ink),.14)}
+:focus-visible{outline:2px solid rgb(var(--ink));outline-offset:-2px}:focus:not(:focus-visible){outline:none}
+.i{font:17px "Segoe Fluent Icons","Segoe MDL2 Assets","Nadi Icons"}#play{font-size:21px;min-width:46px}
+#clock,#delay{font-variant-numeric:tabular-nums}#clock{margin-left:8px;opacity:.85}#delay{min-width:66px}
+#bar{appearance:none;display:block;width:100%;height:18px;margin:0 0 4px;background:none;cursor:pointer;border-radius:9px}
+#bar::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,rgb(var(--accent)) var(--p,0%),rgba(var(--ink),.22) var(--p,0%))}
+#bar::-webkit-slider-thumb{appearance:none;width:12px;height:12px;margin-top:-4px;border-radius:50%;background:rgb(var(--ink))}
+#bar:disabled{cursor:default}#bar:disabled::-webkit-slider-thumb{opacity:0}
+.state{display:flex;align-items:center;gap:6px;font-size:12px}.state svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#clock,.row button{white-space:nowrap}.widget .row{gap:2px}.widget .row button{min-width:34px;padding:0 7px}.widget .row #play{min-width:42px}.widget .row #delay{min-width:60px}.widget .state{gap:5px}
+.state span{min-width:24px;text-align:left}.state.auto{position:relative}.state.auto span{padding-top:10px;line-height:14px}.state.auto::after{content:"AUTO";position:absolute;left:31px;top:5px;font-size:8.5px;font-weight:600;letter-spacing:.09em;opacity:.8}#motion span{min-width:52px}
+.state.no svg{opacity:.4}.state.no span{opacity:.6}
+#hide{position:absolute;right:14px;top:12px}
+#sheet{position:absolute;right:20px;bottom:88px;width:270px;padding:12px;border-radius:16px;background:rgba(18,16,24,.96);color:#fff;--ink:255,255,255;box-shadow:0 10px 34px #0008}
+#sheet button{display:flex;align-items:center;justify-content:space-between;width:100%;height:36px;padding:0 10px;box-sizing:border-box}
+#main button span:last-child{opacity:.75}#main #pick span:last-child::after,#main #tune span:last-child::after,#main #move span:last-child::after{content:"\E76C";font:10px "Segoe Fluent Icons","Segoe MDL2 Assets","Nadi Icons";margin-left:8px}
+#up span{display:flex;align-items:center;gap:10px}#up .i{font-size:12px}#up b{font-weight:600}
+#list{display:grid;grid-template-columns:1fr 1fr;gap:1px 2px;margin-top:4px;max-height:calc(100vh - 164px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#fff5 transparent}
+#list button{justify-content:flex-start;gap:9px;height:25px;padding:0 9px;border-radius:8px;white-space:nowrap}
+#list button[aria-checked=true]{background:rgb(var(--accent));color:#120d10;font-weight:600}
+#list.one{grid-template-columns:1fr}#list button.now{box-shadow:inset 0 0 0 1.5px rgb(var(--accent))}
+#list i{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:0 0 0 1px #0005}
+#list[hidden],#knobs[hidden]{display:none}#knobs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 2px;margin-top:2px}
+.knob{text-align:center;font-size:12px;cursor:ns-resize;touch-action:none;border-radius:10px;padding:2px 0 3px}.knob svg{display:block;margin:1px auto 0}.knob span{opacity:.8}
+.knob .on,.knob .tip{stroke:#fff}.knob.auto .on{stroke:rgb(var(--accent))}
+#sheet .knob button{display:block;width:62px;min-width:0;height:21px;padding:0;margin:0 auto;border-radius:7px;font-size:12px;background:#fff2}#sheet .knob.auto button{background:rgb(var(--accent));color:#120d10;font-weight:600}
+.widget .cine,.cinema .wid{display:none!important}
+.cinema #head{left:3vw;right:calc(3vw + 50px);top:4vh}.cinema #title{font-size:clamp(18px,1.7vw,34px)}.cinema #artist,.cinema #note{font-size:clamp(13px,1vw,20px)}
+.cinema #dock{padding:60px 3vw 3vh}.cinema #sheet{right:3vw;bottom:calc(3vh + 90px)}
+#tuning{position:absolute;right:22px;top:20px;width:20px;height:20px;pointer-events:none;transition:opacity .5s,transform .35s}
+#tuning svg{display:block;width:100%;height:100%;overflow:visible;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 3px rgba(var(--back),.55))}
+#tuning .way{stroke:rgba(var(--ink),.2)}#tuning .run{stroke:rgb(var(--accent));stroke-dasharray:26 74;transform-origin:50% 50%;animation:turn 1.1s linear infinite;transition:stroke-dasharray .45s}
+#tuning .tick{stroke:rgb(var(--ink));stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .35s .25s}
+#tuning.known .run{stroke-dasharray:100 0}#tuning.known .tick{stroke-dashoffset:0}@keyframes turn{to{transform:rotate(1turn)}}#tuning.off .run{animation-play-state:paused}
+.widget #hide:not(.off)~#tuning{transform:translateX(-42px)}.cinema #tuning{right:3vw;top:4vh;width:clamp(24px,1.7vw,34px);height:clamp(24px,1.7vw,34px)}.desktop #tuning{right:3vw;top:4vh;width:30px;height:30px}
+.desktop #dock,.desktop #sheet,.desktop #hide,.desktop #hello{display:none}
+.desktop #head{left:10%;right:10%;top:auto;bottom:3%;text-align:center;text-shadow:0 1px 4px #000,0 0 12px #000a}
+#place{display:none}.moving #place{display:grid;place-content:end center;position:absolute;inset:4px;border:2px dashed #fff;border-radius:20px;background:#0007;cursor:move;padding-bottom:18px}
+#place button{background:#fff;color:#111;font-weight:600;padding:0 22px}
+</style><link rel="stylesheet" href="app/live.css"></head><body class="widget">
+<canvas id="c"></canvas>
+<div id="hello" class="off"><b>Play a song</b><span>Nadi follows the tab with your music</span></div>
+<div id="head"><div id="title"></div><div id="artist"></div><div id="note" role="status"></div></div>
+<button id="hide" class="i wid" title="Hide. Nadi stays near the clock" aria-label="Hide">&#xE921;</button>
+<div id="tuning" class="off" role="img" aria-label="Listening to this song"><svg viewBox="0 0 24 24"><circle class="way" cx="12" cy="12" r="10"/><circle class="run" cx="12" cy="12" r="10" pathLength="100"/><path class="tick" d="M7.6 12.4l3 3 5.8-6.2" pathLength="100"/></svg></div>
+<div id="dock"><input id="bar" type="range" min="0" max="1000" value="0" aria-label="Time in the song">
+<div class="row"><button id="previous" class="i" title="Previous" aria-label="Previous">&#xE892;</button><button id="play" class="i" title="Play or pause (Space)" aria-label="Play or pause">&#xE768;</button><button id="next" class="i" title="Next" aria-label="Next">&#xE893;</button><span id="clock"></span>
+<span class="gap"></span><button id="minus" title="Lyrics earlier" aria-label="Lyrics earlier">−</button><button id="delay" title="Timing of the lyrics. Auto follows the voice. Click for Auto, or for no change">+0 ms</button><button id="plus" title="Lyrics later" aria-label="Lyrics later">+</button>
+<span class="gap"></span><button id="visual" class="state"><svg viewBox="0 0 20 20"><path d="M3 8.500v3M6.500 5.500v9M10 2.500v15M13.500 6v8M17 8.500v3"/></svg><span></span></button><button id="motion" class="state"><svg viewBox="0 0 20 20"><path d="M8 16l4.750-12L17.500 16M9.700 12h6.100M1.500 6.500h5M3 10.500h3.200M1.500 14.500h3.200"/></svg><span></span></button><button id="shuffle" class="i" title="Another style (S)" aria-label="Another style">&#xE8B1;</button><button id="more" class="i" title="Look" aria-label="Look" aria-expanded="false" aria-controls="sheet">&#xE9E9;</button><button id="desk" class="i wid" title="Lyrics on the desktop" aria-label="Lyrics on the desktop">&#xE7F4;</button><button id="cine" class="i wid" title="Cinema (F)" aria-label="Cinema">&#xE740;</button><button id="leave" class="i cine" title="Leave cinema (Esc)" aria-label="Leave cinema">&#xE73F;</button></div></div>
+<div id="sheet" class="off" inert><div id="main"><button id="pick" aria-haspopup="true"><span>Style</span><span></span></button><button id="move" aria-haspopup="true"><span>Lyric motion</span><span></span></button>
+<button id="tune" aria-haspopup="true" title="Impact, bass, mid, treble, sensitivity and speed (K)"><span>Visualizer knobs</span><span></span></button><button id="band" title="Drums, bass, guitar and piano above the words (B)"><span>Instruments</span><span></span></button><button id="catalog"><span>Find lyrics online</span><span></span></button><button id="top" class="wid"><span>Always on top</span><span></span></button></div>
+<div id="choose" hidden><button id="up" aria-label="Back"><span><i class="i">&#xE76B;</i><b></b></span></button><div id="list" role="radiogroup"></div><div id="knobs" role="group" aria-label="Visualizer knobs"></div></div></div>
+<div id="place"><button id="done">Done</button></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),cv=$('c');let g=cv.getContext('2d');
+const {sin,cos,exp,min,max,floor,random,PI,abs,hypot}=Math,TAU=PI*2;
+let view='widget',onTop=false;
+// Looks come from Styles.txt. On the wallpaper some have other colours, because there is no stage behind the words.
+let LOOK=[null],STAGE=LOOK;
+function relook(){LOOK=view==='desktop'?STAGE.map(l=>l&&{...l,a:l.deska||l.a,b:l.deska||l.b,on:l.deskon||l.on,bg:'0,0,0'}):STAGE;sprites.clear()}
+const rgb=(c,a=1)=>`rgba(${c},${a})`;
+function wear(t){
+  STAGE=[null,...t.trim().split('\n').map(l=>Object.fromEntries(l.split('\t').map(p=>{const i=p.indexOf('=');return [p.slice(0,i),p.slice(i+1)]})))];
+  relook();
+}
+let W=0,H=0,K=1,Z=1,layer=document.createElement('canvas'),lg=layer.getContext('2d');
+function size(){const r=innerWidth<1920?devicePixelRatio||1:1;W=cv.width=layer.width=max(1,Math.round(innerWidth*r));H=cv.height=layer.height=max(1,Math.round(innerHeight*r));K=min(W/696,H/345);Z=H/1080;sprites.clear();if(st&&(way||apart)){plate_=false;way=st.idle==='end'?1:0;apart=1}}
+const sprites=new Map();
+const CALM=[0,0,0,.5,0,0]; // See moments.py
+const LEVELS='lowest low medium hard hardcore'.split(' '),DRIVE=[.5,.5,1,1.4,2.3];let drive=1; // How far everything moves at each level of Animation
+let st=null,est=0,amb=0,kick=0,beats=null,flash=0,flashAt=-9,energy=.5,levels=new Float32Array(24),tick=performance.now(),heard=0;
+const MODERN='flow,focus,pulse,rise,wave,float,drift'; // Words fly in out of focus, land with the voice and then stand still.
+let old=null,oldAt=-9,lineKey='',lineAt=0,songKey='',shown=performance.now(),styleNow=0;
+// What the music does: low, middle and high part, their hits, and the pitch with most sound.
+const part=[0,0,0],slowPart=[0,0,0],hit3=[0,0,0];let tone=.4,loud=0,solo=0,quietFor=0,inBreak=false;
+const trail=[],tune=[]; // tune: [melody, loudness] from -1 to 1, the newest first
+let note=0,swell=0,tuneAt=0;
+let shown_=1,vamb=0; // How much of the visualizer is on, 0 to 1, and its own clock: it also moves with reduced animation.
+const under=document.createElement('canvas'),ug=under.getContext('2d');
+const X=x=>W/2+(x-360)*K,Y=y=>H*.485+(y-186)*K;
+
+const events={};
+events.onmessage=e=>{
+  const m=JSON.parse(e.data);
+  const r=m.row,k=r.slice(38),n=k[7],words=[];
+  for(let i=0;i<n;i++){const j=8+i*8;words.push({t:k[j],x:k[j+1],y:k[j+2],pt:k[j+3],at:k[j+4],row:k[j+5],sing:k[j+6],till:k[j+7]})}
+  take({style:k[0],name:k[1],pos:k[2],rate:k[3],end:k[4],caption:k[5],kind:k[6],words,mode:r[10],status:r[0],title:r[1],clock:r[8],along:r[9],bands:r.slice(14,38),motion:!!r[13],beat:k[8+n*8],strength:k[9+n*8],move:k[10+n*8],play:k[11+n*8],chorus:k[12+n*8],note:k[13+n*8],swell:k[14+n*8],visual:!!k[15+n*8],animate:k[16+n*8],viz:k[17+n*8],impact:k[18+n*8],kicks:k[19+n*8],kickPower:k[20+n*8],snares:k[21+n*8],snarePower:k[22+n*8],drops:k[23+n*8],up:k[24+n*8],down:k[25+n*8],knobs:k[26+n*8],along:r[9],delay:r[11],title:m.track||r[1],artist:m.artist,place:m.place,paused:m.paused,duration:m.duration,seek:m.seek,online:m.online,fixed:m.fixed,moment:m.moment||CALM,band:m.band,tuning:m.tuning||0,level:m.level??2,idle:m.idle||'',closing:m.closing||[],quote:m.quote||null});
+};
+let last=null,lastAt=-9e9; // The line that was sung last
+function take(next){
+  // While a note is held its word stays, also when the lyrics say that the line is over.
+  if(next.words.length&&/WORD|LINE/.test(next.mode)){last=next;lastAt=performance.now();if(next.moment[0]>.1)next.end=max(next.end,next.pos+1)}
+  else if(next.moment[0]>.1&&next.mode==='BREAK'&&last&&last.title===next.title&&(cry>.1||performance.now()-lastAt<2500))
+    next={...next,words:last.words,mode:last.mode,kind:last.kind,play:last.play,end:next.pos+1};
+  const was=st?.idle??null;if(next.idle!==was)turnTo(next);if(next.quote&&next.quote[0]!==quote?.[0]){quote=next.quote;quoteAt=performance.now()}
+  if(next.idle==='end')next.words=[];if(next.rate&&next.mode!=='AUDIO')played=true; // Any other sound of the PC is no song.
+  
+  const key=next.mode+'|'+words_(next);
+  if(key!==lineKey){
+    // Lines drift away behind the new one. Quick single words do not: that would be a mess.
+    const now=MODERN.includes(st&&st.words.length?st.play||LOOK[st.style]?.move||'':'-');
+    if(st&&st.words.length&&(now||st.mode!=='VIDEO')&&next.motion&&amb-lineAt>(now?.15:.9)){old={words:st.words,style:st.style,now,move:st.play||LOOK[st.style]?.move};oldAt=amb}
+    lineKey=key;lineAt=amb;
+  }
+  if(next.style!==styleNow){styleNow=next.style;old=null;bits.length=0;show=lastShow=-1;showT=9}
+  if(songKey!==next.title){songKey=next.title;if(songKey)reveal()}
+  if(next.idle==='end')old=null; // Its words fall apart instead, see below.
+  st=next;heard=performance.now();if(way<0&&!plate_)gather();
+}
+const words_=s=>s.words.map(w=>w.t+w.at).join(' ');
+function act(what){Live.act(what)}
+function reveal(){shown=performance.now()}
+// ---- the window around this page, see Nadi.cs
+const host=m=>Live.host(m);
+function setView(text){
+  const [name,...flags]=text.split(' ');onTop=flags.includes('top');
+  document.body.classList.toggle('moving',flags.includes('moving'));
+  if(name!==view||!document.body.classList.contains(name)){document.body.classList.remove(view);view=name;document.body.classList.add(name);old=null;bits.length=0;open_(false);relook();size();reveal()}
+}
+
+// Style and lyric motion: a list inside the panel. It stays open, so that several can be tried while the song plays.
+const MOVES='flow focus pulse rise wave float drift shake hop glitch liquid slam stamp swing pop zoom step type'.split(' '),name_=m=>m[0].toUpperCase()+m.slice(1);let listing='';
+function choices(what){
+  listing=what;$('main').hidden=!!what;$('choose').hidden=!what;if(!what)return;
+  $('up').querySelector('b').textContent=what==='style'?'Style':what==='move'?'Lyric motion':what==='level'?'Animation':'Visualizer knobs';$('list').hidden=what==='knobs';$('list').classList.toggle('one',what==='level');$('knobs').hidden=what!=='knobs';
+  if(what==='knobs'){turned();return $('up').focus({focusVisible:false})}
+  const all=what==='style'?STAGE.map((l,i)=>l?[i,l.name,`linear-gradient(135deg,rgb(${l.accent}) 50%,rgb(${l.accent2}) 50%)`]:[0,'Auto']):[['auto','Auto'],...(what==='level'?LEVELS:MOVES).map(m=>[m,name_(m)])];
+  $('list').ariaLabel=$('up').querySelector('b').textContent;
+  $('list').replaceChildren(...all.map(([value,text,paint])=>{const b=document.createElement('button');b.role='radio';b.dataset.v=value;if(paint){const d=document.createElement('i');d.style.background=paint;b.append(d)}b.append(text);b.onclick=()=>{act(what+' '+value);mark(String(value))};return b}));
+  mark(chosen());($('list').querySelector('[aria-checked=true]')||$('up')).focus({focusVisible:false});
+}
+const chosen=()=>String(listing==='style'?st?.fixed||0:listing==='level'?st?.animate||'auto':st?.move||'auto');
+let marked=0;
+function mark(v,mine=true){if(mine)marked=performance.now();for(const b of $('list').children){const on=b.dataset.v===v;if((b.ariaChecked==='true')!==on||!b.ariaChecked)b.ariaChecked=on;b.classList.toggle('now',listing==='level'&&v==='auto'&&b.dataset.v===LEVELS[st?.level])}}
+$('pick').onclick=()=>choices('style');$('move').onclick=()=>choices('move');$('tune').onclick=()=>choices('knobs');$('up').onclick=()=>{const was=listing;choices('');$({style:'pick',move:'move',knobs:'tune'}[was]).focus({focusVisible:false})};
+$('list').onkeydown=e=>{const all=[...$('list').children],i=all.indexOf(document.activeElement),to={ArrowDown:2,ArrowUp:-2,ArrowRight:1,ArrowLeft:-1}[e.key];if(to&&i>=0){all[max(0,min(all.length-1,i+to))].focus();e.preventDefault();e.stopPropagation()}};
+// Knobs: drag up or down, turn the mouse wheel, or use the arrow keys. The button below gives a knob back to Auto.
+const KNOB={impact:['Impact',0,150,10,'%'],bass:['Bass',-12,12,2,' dB'],mid:['Mid',-12,12,2,' dB'],treble:['Treble',-12,12,2,' dB'],gain:['Sensitivity',-12,12,2,' dB'],speed:['Speed',-5,5,1,'']},hand={};
+let known={};
+const value=id=>hand[id]&&performance.now()-hand[id].at<700?hand[id]:known[id]||{v:0,auto:true}; // The hand is quicker than the answer.
+const arc=(a,b)=>{const q=u=>[24+18*sin(u),24-18*cos(u)].map(n=>n.toFixed(2)).join(' ');return `M${q(min(a,b))}A18 18 0 ${abs(b-a)>PI?1:0} 1 ${q(max(a,b))}`};
+for(const [id,[name,lo,hi,step]] of Object.entries(KNOB)){
+  const d=document.createElement('div');d.className='knob';d.id='k-'+id;d.tabIndex=0;d.role='slider';d.ariaLabel=name;d.ariaValueMin=lo;d.ariaValueMax=hi;
+  d.innerHTML=`<span>${name}</span><svg width="48" height="44" viewBox="0 2 48 44" fill="none" stroke-linecap="round" stroke-width="4"><path stroke="#fff3" d="${arc(-2.36,2.36)}"/><path class="on"/><path class="tip" stroke-width="3"/></svg><button tabindex="-1" title="Click for Auto">Auto</button>`;
+  $('knobs').append(d);let grip=null;
+  const go=v=>{v=max(lo,min(hi,Math.round(v/step)*step));if(value(id).v===v&&!value(id).auto)return;hand[id]={v,auto:false,at:performance.now()};act(`knob ${id} ${v}`);turned()};
+  d.onpointerdown=e=>{if(e.target.tagName==='BUTTON'||e.button)return;d.setPointerCapture(e.pointerId);grip=[e.clientY,value(id).v]};
+  d.onpointermove=e=>{if(grip&&abs(e.clientY-grip[0])>2)go(grip[1]+(grip[0]-e.clientY)/130*(hi-lo))};d.onpointerup=d.onpointercancel=()=>grip=null;
+  d.addEventListener('wheel',e=>{e.preventDefault();go(value(id).v+(e.deltaY<0?step:-step))},{passive:false});
+  d.onkeydown=e=>{const u={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];if(u){e.preventDefault();e.stopPropagation();go(value(id).v+u*step)}};
+  d.querySelector('button').onclick=()=>{hand[id]={v:value(id).v,auto:true,at:performance.now()};act(`knob ${id} auto`);turned()};
+}
+function turned(){
+  known=Object.fromEntries((st?.knobs||'').split(';').filter(Boolean).map(t=>{const [k,v,a]=t.split(':');return [k,{v:+v,auto:a==='1'}]}));
+  for(const [id,[,lo,hi,,unit]] of Object.entries(KNOB)){
+    const {v,auto}=value(id),d=$('k-'+id),q=id+v+auto;if(d.now===q)continue;d.now=q;
+    const a=-2.36+4.72*(v-lo)/(hi-lo),zero=lo<0?0:-2.36,text=(v>0&&lo<0?'+':'')+v+unit;
+    d.classList.toggle('auto',auto);d.querySelector('.on').setAttribute('d',abs(a-zero)<.02?'':arc(zero,a));
+    d.querySelector('.tip').setAttribute('d',`M${24+5*sin(a)} ${24-5*cos(a)}L${24+11*sin(a)} ${24-11*cos(a)}`);
+    write(d.querySelector('button'),auto?'Auto':text);d.ariaValueNow=v;d.ariaValueText=auto?'Auto, now '+text:text}
+}
+let tuned=0,tunedAt=-9e9; // The ring at the top right turns while Nadi gets to know a new song. Then it closes, and goes.
+function tuning(state,now){
+  if(state===1){if(tuned!==1){$('tuning').classList.remove('known')}tuned=1}
+  else if(tuned===1){tuned=state;tunedAt=state?now:-9e9;if(state)$('tuning').classList.add('known')}
+  $('tuning').classList.toggle('off',tuned!==1&&now-tunedAt>1500);
+}
+function open_(on){if(on)choices('');else listing='';$('sheet').classList.toggle('off',!on);$('sheet').inert=!on;$('more').ariaExpanded=on}
+for(const id of ['previous','next','minus','plus','shuffle','visual','band','catalog'])$(id).onclick=()=>act(id);
+$('motion').onclick=()=>{if(listing==='level')open_(false);else{open_(true);choices('level')}};
+$('play').onclick=()=>act('toggle');$('delay').onclick=()=>act('reset');$('more').onclick=()=>open_($('sheet').inert);
+$('hide').onclick=()=>host('hide');$('desk').onclick=()=>host('desktop');$('cine').onclick=()=>host('cinema');$('leave').onclick=()=>host('back');$('top').onclick=()=>host('top');$('done').onclick=()=>host('done');
+let held_=0,want_=0; // The time bar stays where the user left it until the player is there.
+const jump=t=>{want_=max(0,min(st.duration,t));held_=performance.now()+1200;act('seek '+want_.toFixed(2))};
+$('bar').oninput=()=>{held_=Infinity;want_=$('bar').value/1000*st.duration};$('bar').onchange=()=>jump($('bar').value/1000*st.duration);
+addEventListener('mousemove',e=>{if(e.movementX||e.movementY)reveal()});
+document.addEventListener('mouseleave',()=>{shown=performance.now()-3600});
+addEventListener('pointerdown',e=>{if(!$('sheet').contains(e.target)&&!$('more').contains(e.target)&&!$('motion').contains(e.target))open_(false)});
+// Every free part of the widget moves the window.
+let from=null;addEventListener('pointerdown',e=>{from=e.button===0&&(e.target===cv||e.target===$('place'))?[e.screenX,e.screenY]:null});
+addEventListener('pointermove',e=>{if(from&&e.buttons===1&&hypot(e.screenX-from[0],e.screenY-from[1])>3){from=null;host('drag')}});
+cv.ondblclick=()=>{if(view==='cinema')host('back')};
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey)return;
+  const k=e.key.toLowerCase(),field=e.target.matches('input'),button=e.target.matches('button');
+  if(k==='escape'){if(listing)$('up').click();else if(!$('sheet').inert){open_(false);$('more').focus()}else if(view==='cinema')host('back')}
+  else if(field)return reveal();
+  else if(k===' '&&!button){act('toggle');e.preventDefault()}
+  else if(k==='s')act('shuffle');else if(k==='v')act('visual');else if(k==='a')act('motion');else if(k==='b')act('band');else if(k==='k'){if(listing==='knobs')open_(false);else{open_(true);choices('knobs')}}else if(k==='f')host(view==='cinema'?'back':'cinema');
+  else if((k==='arrowleft'||k==='arrowright')&&st?.seek)jump(st.along*st.duration+(k==='arrowleft'?-5:5));
+  reveal()});
+addEventListener('resize',size);
+
+// ---- drawing tools
+const v=i=>levels[max(0,min(23,i))]**1.5;
+function spec(t){t=max(0,min(1,t))*23;const a=floor(t);return v(a)+(v(a+1)-v(a))*(t-a)}
+const twin=t=>spec(abs(t*2-1)); // Bass in the middle, high notes at both ends.
+const ring=t=>spec(1-abs(((t%1)+1)%1*2-1)); // Closed: starts and ends with the same band.
+function neon(c,w,a=1){ // A soft wide stroke under a thin one. Much cheaper than a blur.
+  g.lineCap=g.lineJoin='round';g.strokeStyle=rgb(c,.16*a);g.lineWidth=w*5;g.stroke();g.strokeStyle=rgb(c,.3*a);g.lineWidth=w*2.4;g.stroke();g.strokeStyle=rgb(c,a);g.lineWidth=w;g.stroke();
+}
+function path(n,f,shut){g.beginPath();for(let i=0;i<=n;i++){const p=f(i/n,i);i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])}if(shut)g.closePath()}
+function glowAt(x,y,r,c,a){if(a<=.003)return;const q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,rgb(c,a));q.addColorStop(1,rgb(c,0));g.fillStyle=q;g.fillRect(x-r,y-r,r*2,r*2)}
+const add=f=>{g.globalCompositeOperation='lighter';f();g.globalCompositeOperation='source-over'};
+const noise=(a,b)=>.5+.25*(sin(a*1.7+b*2.3)+sin(a*3.1-b*1.3)); // Smooth 0..1
+
+// ---- particles: sparks, notes, petals … one small pool
+const bits=[];
+function emit(n,x,y,speed,up=0,life=1.4,big=1){
+  for(let i=0;i<n&&bits.length<260;i++){const a=random()*TAU,s=speed*(.3+.7*random());bits.push({x,y,vx:cos(a)*s,vy:sin(a)*s-up,t:0,life:life*(.6+.6*random()),r:random()*TAU,s:(.5+random())*big,c:random()<.5})}
+}
+function particles(L,dt){
+  const kind=L.part,fall={spark:900,ember:-240,note:-60,petal:90,leaf:120,pixel:500,star:0,bubble:-160}[kind]*Z;
+  for(let i=bits.length-1;i>=0;i--){
+    const p=bits[i];p.t+=dt;if(p.t>p.life){bits[i]=bits[bits.length-1];bits.pop();continue}
+    p.vy+=fall*dt;p.vx*=1-.8*dt;if(kind==='petal'||kind==='leaf')p.vx+=sin(p.t*4+p.r)*240*Z*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;
+    const a=min(1,(1-p.t/p.life)*2),u=p.s*Z,c=rgb(p.c?L.accent:L.accent2,a);g.fillStyle=g.strokeStyle=c;
+    if(kind==='spark'){g.lineWidth=2.4*u;g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x-p.vx*.045,p.y-p.vy*.045);g.stroke()}
+    else if(kind==='pixel'){const q=floor(12*u/4)*4+4;g.fillRect(floor(p.x/8)*8,floor(p.y/8)*8,q,q)}
+    else if(kind==='note'){g.save();g.translate(p.x,p.y);g.rotate(.3*sin(p.t*3+p.r));g.beginPath();g.ellipse(0,0,10*u,7*u,-.4,0,TAU);g.fill();g.fillRect(8*u,-34*u,2.6*u,34*u);g.fillRect(8*u,-34*u,13*u,6*u);g.restore()}
+    else if(kind==='petal'||kind==='leaf'){g.save();g.translate(p.x,p.y);g.rotate(p.r+p.t*2);g.beginPath();g.ellipse(0,0,15*u,7*u*abs(cos(p.t*3+p.r))+1,0,0,TAU);g.fill();g.restore()}
+    else if(kind==='star'){const q=14*u*(.6+.4*sin(p.t*14+p.r));g.beginPath();g.moveTo(p.x-q,p.y);g.quadraticCurveTo(p.x,p.y,p.x,p.y-q);g.quadraticCurveTo(p.x,p.y,p.x+q,p.y);g.quadraticCurveTo(p.x,p.y,p.x,p.y+q);g.quadraticCurveTo(p.x,p.y,p.x-q,p.y);g.fill()}
+    else if(kind==='bubble'){g.lineWidth=2*Z;g.beginPath();g.arc(p.x,p.y,13*u,0,TAU);g.stroke()}
+    else{g.beginPath();g.arc(p.x,p.y,5*u*a,0,TAU);g.fill()}
+  }
+}
+
+// ---- backdrop: coloured light out of focus, bokeh in front of it, and rays in the chorus
+const tint=[]; // The four colours on stage now. They glide to those of the style.
+const mesh=document.createElement('canvas'),mg=mesh.getContext('2d');mesh.width=160;mesh.height=90;
+const grain=document.createElement('canvas');{grain.width=grain.height=256;const q=grain.getContext('2d'),d=q.createImageData(256,256);for(let i=0;i<d.data.length;i+=4){d.data[i]=d.data[i+1]=d.data[i+2]=random()*255;d.data[i+3]=13}q.putImageData(d,0,0)} // Hides the steps in dark gradients
+const pale=L=>L.bg.split(',',3).slice(0,2).reduce((a,b)=>a+ +b,0)>300; // A light stage with dark letters
+const stains=new Map();
+function stain(id,w,h,paint){let c=stains.get(id);if(!c){if(stains.size>60)stains.clear();c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d'));stains.set(id,c)}return c}
+// A light that is out of focus. soft: 0 a clear disc, 1 only a haze.
+const disc=(c,soft)=>stain('d'+c+soft,128,128,q=>{const u=q.createRadialGradient(64,64,0,64,64,64);u.addColorStop(0,rgb(c,.8));u.addColorStop(max(.05,.86-.8*soft),rgb(c,soft<.5?1:.6));u.addColorStop(1,rgb(c,0));q.fillStyle=u;q.fillRect(0,0,128,128)});
+const rays=(c,k)=>stain('r'+c+k,640,360,q=>{
+  q.filter='blur(3px)';q.translate(320,180);let a=0,n=k*37+5;const next=()=>(n=n*16807%2147483647)/2147483647;
+  while(a<TAU){const w=.015+.09*next(),u=q.createRadialGradient(0,0,30,0,0,370);u.addColorStop(0,rgb(c,0));u.addColorStop(.5,rgb(c,.1+.4*next()));u.addColorStop(1,rgb(c,.75));q.fillStyle=u;q.beginPath();q.moveTo(0,0);q.lineTo(cos(a)*420,sin(a)*420);q.lineTo(cos(a+w)*420,sin(a+w)*420);q.fill();a+=w+.02+.07*next()}});
+const motes=Array.from({length:54},(_,i)=>({x:random(),y:random(),z:random()**1.6,a:random()*TAU,s:.4+.6*random(),c:i%3}));
+function backdrop(L,hit,dt){
+  const want=L.bg.split(';').map(c=>c.split(',').map(Number)),f=tint.length?1-exp(-dt*2.2):1,light=pale(L);
+  want.forEach((c,i)=>{tint[i]=tint[i]?tint[i].map((v,k)=>v+(c[k]-v)*f):c});
+  const col=(i,a)=>rgb(tint[i].map(Math.round),a);
+  mg.fillStyle=col(0,1);mg.fillRect(0,0,160,90);
+  for(const [i,x,y,r] of [[1,.24+.13*sin(amb*.13),.3+.2*cos(amb*.17),.62],[2,.78+.14*cos(amb*.11+1),.7+.18*sin(amb*.15+2),.56],[3,.55+.25*sin(amb*.09+4),.12+.2*cos(amb*.12+1),.5]]){
+    const R=160*r*(1+.1*part[i-1]+.08*hit+.12*chorus),u=mg.createRadialGradient(x*160,y*90,0,x*160,y*90,R),a=(light?.75:.42)+.2*chorus+.1*loud;
+    u.addColorStop(0,col(i,a));u.addColorStop(.5,col(i,a*.38));u.addColorStop(1,col(i,0));mg.fillStyle=u;mg.fillRect(0,0,160,90)}
+  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(mesh,0,0,W,H);
+  if(chorus>.02)(light?x=>x():add)(()=>{for(let k=0;k<3;k++){const u=(amb*.22+k/3)%1,z=1.05+.9*u;g.globalAlpha=chorus*sin(PI*u)*(.5+.25*hit);g.drawImage(rays(k%2?L.accent2:L.accent,k),W/2-W*z/2,H*.485-H*z/2,W*z,H*z)}g.globalAlpha=1});
+  (light?x=>x():add)(()=>{
+    for(const m of motes){ // Near lights are large, soft and quick.
+      const speed=(.012+.05*m.z)*(1+.5*chorus),x=((m.x+cos(m.a)*speed*amb*.6)%1+1)%1*1.2-.1,y=((m.y-speed*amb*.55)%1+1)%1*1.2-.1,blink=.55+.45*sin(amb*m.s*1.3+m.a);
+      const r=H*(.004+.05*m.z*m.z)*(1+.35*hit+.2*part[m.c]),a=(m.z>.6?.2:m.z>.25?.4:.8)*blink*(light?.55:1);
+      g.globalAlpha=a;const c=disc([L.accent,L.accent2,L.glow||L.accent][m.c],m.z>.6?.55:.2);
+      if(m.z<.12&&m.s>.8){g.save();g.translate(x*W,y*H);g.rotate(m.a);g.drawImage(c,-r*4,-r*.8,r*8,r*1.6);g.restore()}else g.drawImage(c,x*W-r,y*H-r,r*2,r*2)}
+    g.globalAlpha=1;const f=flash*energy;if(f>.02){glowAt(W/2,H/2,W*.6,L.accent,(.22+.2*heavy)*f);if(heavy>.02)glowAt(W/2,H*1.05,W*.55,L.accent2,.4*heavy*f)}});
+  if(heavy>.02&&!light){g.fillStyle=`rgba(0,0,0,${(.34*min(1,heavy)*(1-min(1,flash))).toFixed(3)})`;g.fillRect(0,0,W,H)}
+}
+// Grain and dark corners never change, so they are painted once.
+const veil=document.createElement('canvas');let veiled='';
+function cover(light){
+  const id=[W,H,light].join();
+  if(veiled!==id){veiled=id;veil.width=W;veil.height=H;const q=veil.getContext('2d');q.fillStyle=q.createPattern(grain,'repeat');q.fillRect(0,0,W,H);
+    if(!light){const u=q.createRadialGradient(W/2,H/2,H*.35,W/2,H/2,W*.62);u.addColorStop(0,'#0000');u.addColorStop(1,'rgba(0,0,0,.42)');q.fillStyle=u;q.fillRect(0,0,W,H)}}
+  g.drawImage(veil,0,0);
+}
+// On a full screen the soft backdrop is painted small, and only for every second frame.
+const far=document.createElement('canvas'),fg=far.getContext('2d',{alpha:false});let turn=0,late_=0;
+function scenery(L,hit,dt){
+  if(view!=='cinema')backdrop(L,hit,dt);
+  else{
+    late_+=dt;const w=Math.ceil(W/2),h=Math.ceil(H/2);
+    if(++turn%2||far.width!==w||far.height!==h){
+      if(far.width!==w||far.height!==h){far.width=w;far.height=h}
+      const keep=[g,W,H,Z];g=fg;W=w;H=h;Z=h/1080;try{backdrop(L,hit,late_)}finally{[g,W,H,Z]=keep}late_=0;
+    }
+    g.imageSmoothingEnabled=true;g.drawImage(far,0,0,W,H);
+  }
+  cover(pale(L));
+}
+
+// ---- visualizers. They stay behind the words. e grows when nobody sings.
+const caps=new Float32Array(26);
+const VIZ={
+  bars(L,e){const n=72,w=W/n;g.fillStyle=rgb(L.accent,.75);g.beginPath();for(let i=0;i<n;i++){const h=H*.006+twin(i/(n-1))*H*.17*e;g.roundRect(i*w+w*.3,H*.985-h,w*.4,h,w*.2)}g.fill()},
+  slabs(L,e){ // Few heavy blocks. A bright edge stays where the last hit threw it, and falls.
+    e*=1-.6*solo;const n=26,w=W/n,q=g.createLinearGradient(0,H,0,H*.55);q.addColorStop(0,rgb(L.accent,.95));q.addColorStop(1,rgb(L.accent2,.55));
+    for(let i=0;i<n;i++){const l=twin(i/(n-1)),h=min(H*.6,H*.008+l*H*.24*e);caps[i]=max(h,caps[i]-(H*.0035+(caps[i]-h)*.03));g.fillStyle=q;g.fillRect(i*w+w*.09,H-h,w*.82,h);g.fillStyle=rgb(L.on||L.accent,.9);g.fillRect(i*w+w*.09,H-caps[i]-5*Z,w*.82,3.4*Z)}},
+  lines(L,e){for(let p=0;p<4;p++){path(120,t=>[t*W,H*.9-twin(t)*H*.13*e*(1-.18*p)*sin(t*(16+3*p)+amb*(1.6+.3*p)+p*.8)*sin(PI*t)]);neon(p%2?L.accent2:L.accent,1.8*Z,.7-.14*p)}},
+  silk(L,e){(pale(L)?x=>x():add)(()=>{for(let p=0;p<5;p++){const y0=H*(.62+.07*p),f=t=>y0+H*.06*sin(t*5+amb*(.5+.1*p)+p)+H*.15*e*spec(p/5+t*.18)*sin(t*9-amb*1.1+p*2);g.beginPath();for(let i=0;i<=60;i++)g.lineTo(i/60*W,f(i/60));for(let i=60;i>=0;i--){const t=i/60;g.lineTo(t*W,f(t)+H*(.03+.07*part[p%3])*(1+sin(t*7+amb+p)))}g.fillStyle=rgb(p%2?L.accent2:L.accent,.09+.1*part[p%3]);g.fill()}})},
+  aurora(L,e){add(()=>{for(let p=0;p<2;p++){const n=110,w=W/n,c=p?L.accent2:L.accent;for(let i=0;i<n;i++){const t=i/n,l=spec(noise(t*5+p*3,amb*.25)),h=H*(.2+.5*l*e),y=H*(-.02+.08*p)+H*.06*sin(t*6+amb*.5+p*2),q=g.createLinearGradient(0,y,0,y+h);q.addColorStop(0,rgb(c,0));q.addColorStop(.25,rgb(c,.07+.32*l));q.addColorStop(1,rgb(c,0));g.fillStyle=q;const x=Math.round(i*w);g.fillRect(x,y,Math.round((i+1)*w)-x,h)}}})},
+  sea(L,e){for(let p=0;p<4;p++){const y0=H*(.84+.045*p-.05*solo),y=t=>y0-H*.13*e*spec((3-p)/4+.18*noise(t*4,amb*.6+p))*(.5+.5*sin(t*(9+p*2)+amb*(1.2+p*.2)))-H*.012*sin(t*20+amb*2+p),q=g.createLinearGradient(0,y0-H*.1,0,H);q.addColorStop(0,rgb(p%2?L.accent2:L.accent,.34));q.addColorStop(1,rgb(L.accent,.02));g.beginPath();g.moveTo(0,H);for(let i=0;i<=70;i++)g.lineTo(i/70*W,y(i/70));g.lineTo(W,H);g.fillStyle=q;g.fill()}},
+  orbit(L,e){const cx=W/2,cy=H*.485,R=H*(.4+.02*kick);for(const [c,k,m] of [[L.accent,1,.1],[L.accent2,.96,-.07]]){path(140,t=>{const a=t*TAU-PI/2+amb*.05,q=R*k+ring(t)*H*m*e;return [cx+cos(a)*q,cy+sin(a)*q]},1);neon(c,1.6*Z,.55)}},
+};
+
+// ---- solo: what fills the stage while only instruments play
+const pluck=new Float32Array(6);
+const SOLO={
+  strings(L,a){ // Six strings. Each one is plucked by its own range of notes.
+    for(let i=0;i<6;i++){const l=v(i*4+1)*.5+v(i*4+3)*.5,y=H*(.27+.092*i);if(l>pluck[i]+.08){emit(floor(3*a+l*5*a),W*(.2+.6*random()),y,260*Z,60*Z,.7)}pluck[i]=max(l,pluck[i]*.94);const q=pluck[i]*H*.075;
+      path(110,t=>[t*W,y+q*sin(PI*t)*(sin(t*PI*(3+i)+amb*(26+7*i))+.4*sin(t*PI*(8+i)-amb*31))]);neon(i%2?L.accent2:L.accent,(4.6-.5*i)*Z*.8,a*(.4+.6*min(1,pluck[i]*1.6)))}},
+  shock(L,a){ // A core that every kick blows open
+    const cx=W/2,cy=H*.485,R=H*(.13+.02*grand)*(1+.55*boom+.35*kick);
+    for(let p=2;p>=0;p--){path(180,t=>{const l=ring(t*2+p*.11),an=t*TAU+amb*.12*(p%2?-1:1),q=R*(1+.34*p)+l*H*(.13+.05*p)*(1+.7*boom);return [cx+cos(an)*q,cy+sin(an)*q]},1);if(!p){g.fillStyle=rgb(L.accent,.35*a);g.fill()}neon(p===1?L.accent2:L.accent,(5.5-1.4*p)*Z*(1+.6*boom),a*(1-.24*p))}
+    g.lineCap='butt';for(let i=0;i<48;i++){const an=i/48*TAU+amb*.12,l=ring(i/48*2),q=R*1.95+H*.03,u=H*(.02+.34*l)*(1+.5*boom);g.strokeStyle=rgb(i%2?L.accent:L.accent2,a*(.25+.75*l));g.lineWidth=6*Z;g.beginPath();g.moveTo(cx+cos(an)*q,cy+sin(an)*q);g.lineTo(cx+cos(an)*(q+u),cy+sin(an)*(q+u));g.stroke()}},
+  riff(L,a){ // A distorted string across the whole stage. It is redrawn in jumps, like a pick on steel.
+    const beat=floor(amb*22);for(let p=2;p>=0;p--){path(150,t=>{const l=twin(t),j=noise(t*151+p*7,beat*1.7)*2-1,s=noise(t*47,beat*.9+p)*2-1;return [t*W,H*.485+(j*.65+s*.7)*l*H*(.3+.05*p)*(1+.8*boom)*sin(PI*min(1,max(0,t*1.04-.02)))]});neon(p===1?L.accent2:L.accent,(4.6-1.2*p)*Z*(1+.5*boom),a*(1-.28*p))}},
+  mandala(L,a){const cx=W/2,cy=H*.485;for(let p=4;p>=0;p--){const R=H*(.07+.075*p)*(1+.18*kick);path(168,t=>{const u=t*8,l=spec(1-abs((u%1)*2-1)),q=R+l*H*.1*(1+.25*p),an=t*TAU+amb*.16*(p%2?1:-1);return [cx+cos(an)*q,cy+sin(an)*q]},1);neon(p%2?L.accent2:L.accent,2.2*Z,a*(.95-.13*p))}add(()=>glowAt(cx,cy,H*(.12+.3*part[0]),L.accent,.5*a))},
+  melody(L,a){ // The pitch with most sound draws a line, like a singer's hand in the air.
+    const n=trail.length;if(n<3)return;const at=i=>[W*(.82-.0052*(n-1-i)),H*(.8-.62*trail[i][0])+sin(i*.2+amb*2)*5*Z];
+    for(let p=0;p<3;p++){path(n-1,(t,i)=>{const q=at(i);return [q[0]-p*18*Z,q[1]+p*26*Z*(1-t)]});neon(p%2?L.accent2:L.accent,(5-1.4*p)*Z,a*(.9-.27*p))}
+    const q=at(n-1);add(()=>{glowAt(q[0],q[1],(50+170*loud)*Z,L.accent,.9*a);glowAt(q[0],q[1],22*Z,'255,255,255',a)});if(hit3[1]>.3||hit3[2]>.3)emit(2,q[0],q[1],190*Z,40*Z,1.5)},
+  tunnel(L,a){const cx=W/2+W*.05*sin(amb*.4),cy=H*.485+H*.04*cos(amb*.5),n=[4,6,3,8][max(0,show)%4];for(let i=0;i<13;i++){const t=((i+amb*1.9)/13)%1,r=H*.03+H*1.05*t*t,l=v(floor((1-t)*23));path(n,q=>{const an=q*TAU+amb*.25+t*1.4;return [cx+cos(an)*r*(1+.5*l)*1.25,cy+sin(an)*r*(1+.5*l)]},1);neon(i%2?L.accent:L.accent2,(1+4*t+3*l)*Z,a*min(1,t*4)*(.35+.65*l))}},
+  burst(L,a){const cx=W*(.18+.64*tone),cy=H*.48;if(hit3[0]>.25&&a>.3){waves.push(amb);if(waves.length>6)waves.shift();emit(18,W/2,cy,900*Z,120*Z,1.3,1.6)}if(hit3[1]>.22)emit(4,cx,cy,420*Z,160*Z,1.2,1.2);if(hit3[2]>.22)emit(3,W*random(),H*(.1+.3*random()),130*Z,0,.9);
+    for(const w of waves){const t=(amb-w)/1.1;if(t>1)continue;g.beginPath();g.ellipse(W/2,cy,W*.6*t,H*.62*t,0,0,TAU);neon(L.accent,(9*(1-t)+1)*Z,a*(1-t))}
+    path(100,t=>{const an=t*TAU;const q=H*(.12+.05*kick+.05*grand)+ring(t*3)*H*.13;return [W/2+cos(an)*q,cy+sin(an)*q]},1);g.fillStyle=rgb(L.accent,.3*a);g.fill();neon(L.accent,3*Z,a)},
+  sphere(L,a){ // A ball of dots. Every height listens to its own notes.
+    const R=H*(.25+.04*kick+.03*grand),ca=cos(amb*.45),sa=sin(amb*.45),ct=cos(.45+.25*sin(amb*.2)),s_=sin(.45+.25*sin(amb*.2));
+    for(let i=0;i<420;i++){const y=1-2*(i+.5)/420,r=Math.sqrt(1-y*y),p=i*2.39996,l=ring(abs(y)*.5+i%5*.02),q=R*(1+.75*l),x0=cos(p)*r,z0=sin(p)*r,x=x0*ca+z0*sa,z1=z0*ca-x0*sa,y1=y*ct-z1*s_,z=z1*ct+y*s_,d=1/(1.9-z*.7)*1.9,u=(2+3*(z+1)+9*l)*Z*.8;
+      g.globalAlpha=a*(.25+.375*(z+1));g.fillStyle=rgb(i%3?L.accent:L.accent2);g.beginPath();g.arc(W/2+x*q*d,H*.485+y1*q*d,u,0,TAU);g.fill()}
+    g.globalAlpha=1},
+  terrain(L,a){ // The last two seconds of sound as hills that roll towards you
+    const n=hist.length;for(let k=0;k<n;k++){const f=(histAt/.13+k)/16,t=1-f;if(t<=0)continue;const y0=H*(.3+.58*t**1.7),w=W*(.42+.95*t),R=hist[n-1-k];
+      path(70,x=>{const u=abs(x*2-1)*23,i=floor(u),l=(R[i]+((R[i+1]??R[i])-R[i])*(u-i))**1.5;return [W/2+(x-.5)*w,y0-l*H*.3*(.25+t)*(.6+.4*cos(x*19))]});const c=k%2?L.accent2:L.accent,lw=(.8+2.4*t)*Z,q=a*min(1,t*1.5)*min(1,f*8)*.9;g.lineCap=g.lineJoin='round';if(t>.55){g.strokeStyle=rgb(c,.24*q);g.lineWidth=lw*3;g.stroke()}g.strokeStyle=rgb(c,q);g.lineWidth=lw*1.15;g.stroke()}},
+  spiral(L,a){for(let m=0;m<3;m++){g.fillStyle=rgb(m%2?L.accent2:L.accent);for(let i=0;i<110;i++){const t=i/110,l=v(floor(t*23)),an=m*TAU/3+t*7.5-amb*(.55+.2*m%2),r=H*(.03+.5*t)*(1+.12*kick)+l*H*.05*sin(i*.9+amb*5);g.globalAlpha=a*(.35+.65*l)*min(1,(1-t)*5);g.beginPath();g.arc(W/2+cos(an)*r*1.35,H*.485+sin(an)*r,(2.5+4*t+15*l)*Z,0,TAU);g.fill()}}g.globalAlpha=1},
+  mirror(L,a){ // One great wall of bars that dances around the middle
+    const n=60,w=W*.9/n;for(let i=0;i<n;i++){const t=i/(n-1),l=twin(t),h=H*(.012+.33*l),y=H*.485+H*.05*sin(t*6+amb*1.4),x=W*.05+i*w;g.fillStyle=rgb(i%2?L.accent:L.accent2,a*(.55+.45*l));g.beginPath();g.roundRect(x+w*.16,y-h,w*.68,h*2,w*.3);g.fill()}},
+  knot(L,a){for(let p=0;p<3;p++){const o=p*.22;path(150,t=>{const u=t*TAU,l=ring(t*4+p*.1),q=.72+.55*l+.08*kick;return [W/2+W*.33*q*sin(3*u+amb*.35+o),H*.485+H*.34*q*sin(2*u+amb*.5+o*1.6)]},1);if(!p)neon(L.accent,4*Z,a*.95);else{g.lineJoin='round';g.strokeStyle=rgb(p%2?L.accent2:L.accent,a*(.95-.27*p));g.lineWidth=(4.4-p)*Z;g.stroke()}}},
+};
+// ---- nothing plays. A pause goes out of focus and keeps breathing. At the end of a song its last words, or its title,
+// fall apart into lights that stay on stage in the colours of that song. The title of the next song is made of them again.
+let idleAt=0,blur_=0,bright=1,apart=0,way=0,life=0,seen_=false,plate_=false,played=false,quote=null,quoteAt=-9e9; // apart: 0 letters, 1 lights. way: 1 falls apart, -1 comes together
+const plate=document.createElement('canvas'),pg=plate.getContext('2d'),halo=document.createElement('canvas'),hq=halo.getContext('2d'),tiny=document.createElement('canvas'),tg=tiny.getContext('2d',{willReadFrequently:true});
+const smooth=t=>{t=max(0,min(1,t));return t*t*(3-2*t)},DEEP=600,still_=()=>st.animate==='lowest',resting=()=>st&&st.idle?(performance.now()-idleAt)/1000:0,breathe=()=>.5+.5*sin(tick*TAU/7000);
+const dust=Array.from({length:1150},(_,i)=>({x:random(),y:random(),z:.3+.7*random(),p:random()*TAU,late:random(),turn:random()*2-1,keep:i<34,c:i%3,hx:.5,hy:.5}));
+let shot=[0,0,1]; // Where the camera of the words was in the last frame: pan, tilt, size
+function aim(paint){ // Every light gets a place in the letters that paint draws.
+  plate.width=W;plate.height=H;paint(pg);
+  halo.width=max(1,W>>2);halo.height=max(1,H>>2);hq.filter=`blur(${max(1,H*.005)}px)`;hq.drawImage(plate,0,0,halo.width,halo.height);
+  const w=tiny.width=420,h=tiny.height=max(1,Math.round(420*H/W));tg.drawImage(plate,0,0,w,h);const d=tg.getImageData(0,0,w,h).data,at=[];let top=0;
+  for(let i=3;i<d.length;i+=4)top=max(top,d[i]);
+  // On the wallpaper letters have dark shadows, and those are not letters.
+  if(top>40)for(let i=0;i<w*h;i++)if(d[i*4+3]>top*.65&&(view!=='desktop'||d[i*4]+d[i*4+1]+d[i*4+2]>330))at.push(i);
+  if(at.length<30)return false;
+  for(const p of dust){const i=at[floor(random()*at.length)];p.hx=(i%w+random())/w;p.hy=(floor(i/w)+random())/h}
+  return true;
+}
+const lay=(words,style)=>q=>{for(const w of words)put(q,word(w,style,false),X(w.x),Y(w.y),1,1,0,0,1)};
+function turnTo(next){ // Called while st is still the last frame before the change.
+  const before=st?.idle;idleAt=performance.now();
+  if(next.idle==='end'){
+    quoteAt=-9e9;way=life=1;apart=0;seen_=!!st&&!!st.words.length&&aim(q=>{const [pan,tilt,big]=shot;q.translate(W/2+pan,H*.485);q.rotate(tilt);q.scale(big,big);q.translate(-W/2,-H*.485);q.drawImage(layer,0,0)});
+    plate_=seen_||!!next.closing.length&&aim(lay(next.closing.map(([t,x,y,pt,row])=>({t,x,y,pt,row})),next.style));
+    if(!st)apart=1;
+  }else if(before==='end'){way=apart>.45&&!still_()?-1:0;plate_=false;quoteAt=min(quoteAt,performance.now()-7400)}
+  if(next.idle==='pause')reveal(); // The controls are there at once, and go again. The end of a song has the stage to itself.
+}
+function gather(){ // The new song has a title: the lights know where to go. Lyrics that are sung already do not wait for them.
+  if(/VIDEO|BREAK/.test(st.mode)&&st.words.length)plate_=aim(lay(st.words,st.style));
+  if(!plate_&&(st.words.length||tick-idleAt>900))way=0;
+}
+function rest(dt){
+  const t=resting(),idle=st.idle,light=pale(LOOK[st.style]||LOOK[1]),deep=t>DEEP&&performance.now()-shown>4200;
+  // Players say pause for a moment when they jump or load. That is not worth a move.
+  blur_+=((idle==='pause'&&t>.35?1:0)-blur_)*(1-exp(-dt*(idle?1.7:9)));if(blur_<.004)blur_=0;
+  const want=deep?.3:idle==='pause'&&t>.35?light?.88:.66:idle==='end'?light?.92:.8:1;bright+=(want-bright)*(1-exp(-dt*(idle?deep?.5:1.6:5)));if(!idle&&bright>.995)bright=1;
+  if(way>0){if(t>(seen_?.8:plate_?3.4:0))apart=min(1,apart+dt/(still_()?1.4:4.2))}
+  else if(way<0){if(plate_)apart-=dt/1.7;if(apart<=0){apart=way=life=0}}
+  else if(life>0){life-=dt/.7;if(life<=0)apart=life=0}
+}
+function pace(){ // Milliseconds between two pictures. A stage that only breathes needs few.
+  const full=view==='cinema'?11:27;if(!st)return 60;if(!st.idle)return st.rate||way||life?full:60;
+  const t=resting(),q=(performance.now()-quoteAt)/1000,busy=t<2.5||way>0&&apart<1||q<10||performance.now()-shown<600;
+  return busy?full:t>DEEP?view==='desktop'?250:90:view==='desktop'&&st.idle==='end'?90:45;
+}
+const shade_=()=>{if(bright<.995&&view!=='desktop'){g.fillStyle=`rgba(0,0,0,${(1-bright*(st.idle?.93+.07*breathe():1)).toFixed(3)})`;g.fillRect(0,0,W,H)}};
+function afterglow(L){
+  if(life<=0)return;
+  const desk=view==='desktop',end=way>0,t=resting(),few=view==='cinema'?dust.length:620;
+  if(plate_&&end){const a=(seen_?1:smooth((t-.8)/1.1))*(still_()?1-smooth(apart*1.2):1-smooth(apart*6)),soft=(seen_?1:smooth((t-.8)/1.1))*(1-smooth(apart*1.6));
+    if(soft>.01){const z=1+.1*apart;g.globalAlpha=.5*soft*(1-a*.5);add2(L,()=>g.drawImage(halo,W/2-W*z/2,H/2-H*z/2,W*z,H*z))}
+    if(a>.01){g.globalAlpha=a;g.drawImage(plate,0,0,W,H)}g.globalAlpha=1}
+  if(!still_()&&apart>0)add2(L,()=>{
+    const ink=disc(L.a,.75),lights=[L.accent,L.accent2,L.glow||L.accent].map(c=>disc(c,.2)),full=apart>=1&&end;
+    for(let i=0;i<few;i++){const p=dust[i];if(full&&!p.keep)break;
+      const k=plate_?smooth(apart*1.55-p.late*.55):1,bend=sin(PI*k)*.07*p.turn;let a=p.keep?.62-.32*k*(1+.4*sin(amb*.5+p.p)):end?.62*(1-k)**1.2*min(1,apart*9):.8*(1-k)**1.4*min(1,apart*5);
+      if(p.keep)a*=min(1,apart*(plate_?9:1.6));if(!p.keep&&!plate_)continue;if(desk)a*=(1-k)**2;a*=life*(.5+.5*bright);if(a<.01)continue;
+      const fx=((p.x+amb*.006*p.z*(p.turn>0?1:-1))%1.1+1.1)%1.1-.05+.012*sin(amb*.4+p.p),fy=p.y+.03*sin(amb*.27*p.z+p.p*2),x=(p.hx+(fx-p.hx)*k+bend)*W,y=(p.hy+(fy-p.hy)*k-abs(bend)*.8)*H,r0=H*.004,r=r0+(H*(p.keep?.012+.03*p.z*p.z:.007+.012*p.z)-r0)*k;
+      g.globalAlpha=min(1,a);g.drawImage(p.keep?lights[p.c]:ink,x-r,y-r,r*2,r*2)}
+    g.globalAlpha=1});
+  if(desk&&end&&apart>.6){const a=smooth((apart-.6)/.4)*life*(.3+.35*breathe())*(t>DEEP?.45:1),r=H*.009;add(()=>{glowAt(W/2,H*.5,H*.075,L.accent,a);g.globalAlpha=a;g.drawImage(disc(L.on||L.accent,.5),W/2-r,H*.5-r,r*2,r*2);g.globalAlpha=1})}
+}
+function remember(L){ // A line of a song that was played before, for some seconds
+  const t=(performance.now()-quoteAt)/1000;if(!quote||t>9.6||view==='desktop'||!st.idle&&t<7.4)return;
+  const a=smooth(t/2.2)*smooth((9.6-t)/2.2),line=L.upper==='1'?quote[1].toUpperCase():quote[1],space=LETTERS.test(line.replaceAll(' ','')),font=(w,s)=>{g.font=`${w} ${s}px "${L.thin}","Segoe UI Light",sans-serif`;g.letterSpacing=space?s*.09+'px':'0px'};
+  let s=max(H*.058,W*.034),rows=[line];g.save();g.textAlign='center';g.textBaseline='middle';font(L.thinweight,s);
+  if(g.measureText(line).width>W*.8){let cut=-1;for(let i=line.indexOf(' ');i>=0;i=line.indexOf(' ',i+1))if(cut<0||abs(i-line.length/2)<abs(cut-line.length/2))cut=i;if(cut>0)rows=[line.slice(0,cut),line.slice(cut+1)]}
+  const wide=max(...rows.map(q=>g.measureText(q).width));if(wide>W*.86)s*=W*.86/wide;
+  g.fillStyle=rgb(L.a);if(a<.98&&!still_())g.filter=`blur(${((1-a)*H*.012).toFixed(1)}px)`;g.translate(W/2,H*.47);const z=still_()?1:1+.0012*t;g.scale(z,z);
+  g.globalAlpha=.94*a;font(L.thinweight,s);rows.forEach((q,i)=>g.fillText(q,0,(i-(rows.length-1)/2)*s*1.35));
+  g.globalAlpha=.7*a;const u=max(H*.026,12);font(L.thinweight,u);g.letterSpacing='0px';g.fillText(quote[2]+(quote[3]?'  ·  '+quote[3]:''),0,(rows.length-1)/2*s*1.35+s*1.35);g.restore();
+}
+const fog=document.createElement('canvas'),fq=fog.getContext('2d');
+function soften(){ // The words out of focus while the song is paused, and hidden while the lights still come together
+  const b=still_()?0:blur_,a=(1-blur_*(.48-.1*breathe()))*(way<0?1-smooth(apart/.35):1);if(a>.995&&!b)return;
+  const m=min(1,b*1.6),full=(q,how,alpha)=>{q.globalCompositeOperation=how;q.fillStyle=rgb('0,0,0',alpha);q.fillRect(0,0,W,H)};
+  if(m>0){fog.width=max(1,W>>2);fog.height=max(1,H>>2);fq.filter=`blur(${max(.6,b*H*.0016).toFixed(2)}px)`;fq.drawImage(layer,0,0,fog.width,fog.height)}
+  full(lg,'destination-in',a*(1-m));lg.globalCompositeOperation='lighter';lg.globalAlpha=a*m;if(m>0)lg.drawImage(fog,0,0,W,H);lg.globalAlpha=1;lg.globalCompositeOperation='source-over';
+}
+// ---- the two moments that people wait for. The helper hears them, see moments.py.
+// cry: a voice holds a long scream or note. lead: an instrument plays a solo, and its real notes draw the picture.
+let cry=0,grow=0,peak=0,exhale=0,lead=0,pitch=.5,bend=0,struck=null,leadT=0;const line_=[],lights=[];
+function feel(dt,lost){
+  const [c,,s,p,n,b]=lost||!st.rate?[0,0,0,pitch,struck,0]:st.moment,want=st.animate==='lowest'?0:c;
+  cry+=(want-cry)*(1-exp(-dt*(want>cry?9:7)));grow=want>.1?grow+(1-grow)*(1-exp(-dt/3.5)):grow*exp(-dt*6);peak=max(peak,cry);
+  if(want<.1&&peak>.3){ // The breath after the scream: all that was held back is let go at once.
+    exhale=peak;shocks.push({t:0,p:1.5*peak},{t:-.16,p:peak});emit(floor(34*peak),W/2,H*.485,900*Z,60*Z,1.5,1.2);peak=0}
+  if(want<.02&&cry<.05)peak=0;
+  exhale*=exp(-dt*2.6);
+  lead+=(s-lead)*(1-exp(-dt*(s>lead?2.6:3.5)));bend+=(b-bend)*(1-exp(-dt*8));pitch+=(p-pitch)*(1-exp(-dt*15));
+  leadT+=dt;
+  if(lead<.02){line_.length=lights.length=0}
+  else{line_.push([leadT,pitch,loud,bend]);while(line_.length&&leadT-line_[0][0]>3.4)line_.shift()}
+  if(n!==struck){if(struck!==null&&lead>.2){lights.push([leadT,p,random()]);if(lights.length>28)lights.shift();emit(3+floor(5*heavy),W/2+wayX(leadT),H*.485+wayY(p),420*Z,50*Z,1.1)}struck=n}
+}
+// The lead is a light that flies in front of the camera. High notes lift it, low notes drop it, and what it leaves behind rushes past us.
+const FAN=11,warp=Array.from({length:46},()=>({a:random()*TAU,r:.12+random(),z:random()}));
+const wayX=t=>W*(.17*sin(t*.83)+.07*sin(t*1.9+1)),wayY=p=>H*(.27-.54*p),away=u=>1+1.1*u+5.5*u*u*u; // u: 0 at the light, 1 when it has passed us
+function hero(L,a){
+  const n=line_.length;if(n<4)return;const cx=W/2,cy=H*.485,light=pale(L),LONG=2.6,wild=bend*H*.012;
+  // Dust that streams by, quicker when it is loud
+  g.lineCap='round';for(const w of warp){w.z+=(.006+.02*loud+.012*bend)*(1+w.z*2);if(w.z>1){w.z=0;w.a=random()*TAU;w.r=.12+random()}const r=H*w.r*.5*away(w.z),q=H*w.r*.5*away(max(0,w.z-.035-.05*loud));
+    g.strokeStyle=rgb(w.r>.6?L.accent:L.accent2,a*min(1,w.z*3)*.5);g.lineWidth=(.6+3*w.z)*Z;g.beginPath();g.moveTo(cx+cos(w.a)*q*1.3,cy+sin(w.a)*q);g.lineTo(cx+cos(w.a)*r*1.3,cy+sin(w.a)*r);g.stroke()}
+  // Behind the light the trail relaxes like silk: every point becomes the middle of more and more of its neighbours.
+  const sums=[0];for(const p of line_)sums.push(sums[sums.length-1]+p[1]);
+  const pts=[];for(let i=n-1;i>=0;i--){const [t,,l,b]=line_[i],u=(leadT-t)/LONG;if(u>1)break;const k=away(u),half=min(i,n-1-i,floor(1+30*min(1,u*2.2))),y=(sums[i+half+1]-sums[i-half])/(2*half+1);pts.push([cx+wayX(t)*k,cy+(wayY(y)+b*H*.01*sin(t*36))*k,k,l,u])}
+  const hx=pts[0][0],hy=pts[0][1],m=pts.length;if(m<3)return;
+  // The strands lie side by side like the hairs of a brush that turns slowly. So the trail is wide and narrow by itself.
+  for(const p of pts){const an=.9+.6*sin((leadT-p[4]*LONG)*.9);p.push(cos(an),sin(an))}
+  const paint=(c,o)=>{const q=g.createRadialGradient(hx,hy,0,hx,hy,W*.62);q.addColorStop(0,rgb(c,o));q.addColorStop(.35,rgb(c,o*.7));q.addColorStop(1,rgb(c,0));return q},one=paint(L.accent,a*(light?.6:.62)),two=paint(L.accent2,a*(light?.5:.5)),hot=paint(light?L.accent:'255,255,255',a*.95);
+  g.lineJoin='round';
+  // A sheet of light, then its strands, then the hot core
+  g.beginPath();for(let i=0;i<m;i++){const p=pts[i],w=H*(.004+.045*p[4]*(1+p[3]))*p[2];g.lineTo(p[0]+p[5]*w,p[1]+p[6]*w)}for(let i=m-1;i>=0;i--){const p=pts[i],w=H*(.004+.045*p[4]*(1+p[3]))*p[2];g.lineTo(p[0]-p[5]*w,p[1]-p[6]*w)}g.globalAlpha=.3;g.fillStyle=one;g.fill();g.globalAlpha=1;
+  for(let j=0;j<FAN;j++){const f=(j/(FAN-1)-.5)*2;g.beginPath();for(let i=0;i<m;i++){const p=pts[i],w=H*(.002+(.05+.05*p[3])*p[4])*p[2]*(f+.35*sin(p[4]*9+j*1.7-leadT*2.2));g.lineTo(p[0]+p[5]*w,p[1]+p[6]*w)}g.strokeStyle=j%2?two:one;g.lineWidth=(1.1+1.3*(1-abs(f)))*Z;g.stroke()}
+  g.beginPath();for(const p of pts)g.lineTo(p[0],p[1]);g.globalAlpha=.32;g.strokeStyle=one;g.lineWidth=(16+22*loud+20*bend)*Z;g.stroke();g.globalAlpha=1;g.strokeStyle=hot;g.lineWidth=(3.4+3*loud+3*bend)*Z;g.stroke();
+  // Every note is struck: a flare that stays where it was played, and flies past with the trail
+  for(const [t,p] of lights){const u=(leadT-t)/LONG;if(u>1)continue;const k=away(u),x=cx+wayX(t)*k,y=cy+wayY(p)*k,e=exp(-(leadT-t)*6),r=H*(.012+.012*u)*k+H*.05*e,w=H*(.05+.3*e)*(1+u);
+    g.globalAlpha=a*(1-u)*(.3+.7*e);g.drawImage(disc(u*2<.6?L.accent:L.accent2,.2),x-r,y-r,r*2,r*2);g.globalAlpha=a*(.15+.85*e)*(1-u);g.drawImage(disc(L.accent,1),x-w,y-H*.008*k,w*2,H*.016*k)}
+  g.globalAlpha=1;
+  // A note that is held or bent opens up, and light breaks out of it
+  if(bend>.03){const z=1+.8*bend;g.save();g.translate(hx,hy);g.rotate(leadT*.15);g.globalAlpha=a*bend*.75;g.drawImage(rays(L.accent,2),-W*z*.6,-W*z*.6,W*z*1.2,W*z*1.2);g.restore();const w=W*(.1+.5*bend),h=H*.016*(1+bend);g.globalAlpha=a*bend;g.drawImage(disc(L.accent,1),hx-w,hy-h,w*2,h*2);g.globalAlpha=1}
+  const R=H*(.09+.12*loud+.22*bend);glowAt(hx,hy,R*1.6,L.accent,.75*a);glowAt(hx,hy,R*.42,light?L.accent:'255,255,255',a);
+}
+function outcry(L){ // The stage closes in around the word that is held, and light breaks out from behind it.
+  if(cry<.02&&exhale<.03)return;const c=cry,light=pale(L);
+  if(view!=='desktop'&&c>.02){const u=g.createRadialGradient(W/2,H*.485,H*.12,W/2,H*.485,W*(.75-.22*grow));u.addColorStop(0,'rgba(0,0,0,0)');u.addColorStop(1,`rgba(0,0,0,${((light?.3:.82)*c).toFixed(3)})`);g.fillStyle=u;g.fillRect(0,0,W,H)}
+  // All of it is soft, so it is painted at a quarter of the size and put on the stage once.
+  const w0=Math.ceil(W/4),h0=Math.ceil(H/4);if(beam.width!==w0||beam.height!==h0){beam.width=w0;beam.height=h0}
+  const keep=[g,W,H];g=bg_;W=w0;H=h0;g.clearRect(0,0,W,H);
+  try{
+    if(c>.02){const z=1.25+.75*grow;for(let k=0;k<2;k++){g.save();g.translate(W/2,H*.485);g.rotate((k?-1:1)*(.1*vamb+.25*grow));g.globalAlpha=c*(.25+.5*grow)*(view==='desktop'?.5:1);g.drawImage(rays(k?L.accent2:L.accent,k),-W*z/2,-W*z/2,W*z,W*z);g.restore()}
+      const w=W*(.25+.45*grow)*c,h=H*(.03+.05*grow)*c;g.globalAlpha=.8*c;g.drawImage(disc(L.accent,1),W/2-w,H*.485-h,w*2,h*2);g.globalAlpha=1;glowAt(W/2,H*.485,H*(.3+.35*grow),L.accent,.4*c)}
+    if(exhale>.03)glowAt(W/2,H*.485,W*(.3+.5*(1-exhale)),L.accent,.55*exhale**1.5);
+  }finally{[g,W,H]=keep}
+  g.imageSmoothingEnabled=true;add2(L,()=>g.drawImage(beam,0,0,W,H));
+}
+const beam=document.createElement('canvas'),bg_=beam.getContext('2d');
+const breath=document.createElement('canvas'),eg=breath.getContext('2d'),haze_=document.createElement('canvas'),zg=haze_.getContext('2d');
+function echoes(L){ // The word goes out from itself like the voice does. It is painted small, so that its copies melt into one soft streak of light.
+  if(cry<.04)return;const w=Math.ceil(W/7),h=Math.ceil(H/7);if(breath.width!==w||breath.height!==h){breath.width=w;breath.height=h}
+  eg.globalCompositeOperation='copy';eg.imageSmoothingQuality='high';eg.drawImage(layer,0,0,w,h);eg.globalCompositeOperation='source-in';eg.fillStyle=rgb(L.accent);eg.fillRect(0,0,w,h);
+  if(haze_.width!==w||haze_.height!==h){haze_.width=w;haze_.height=h}
+  zg.globalCompositeOperation='source-over';zg.clearRect(0,0,w,h);zg.globalCompositeOperation='lighter';
+  for(let k=0;k<14;k++){const u=(k/14+tick/1000*.5)%1,z=1+(.1+.8*grow)*u;zg.globalAlpha=cry*.24*(1-u)**1.6*min(1,u*6);zg.drawImage(breath,w/2-w*z/2,h*.485-h*.485*z,w*z,h*z)}
+  zg.globalAlpha=1;g.imageSmoothingEnabled=true;g.globalCompositeOperation=pale(L)?'source-over':'lighter';g.drawImage(haze_,0,0,W,H);g.globalCompositeOperation='source-over';
+}
+let chorus=0,inChorus=false,chorusAt=-9; // How much of the chorus look is on, 0 to 1
+const waves=[],hist=[];let histAt=0;
+// Shows take turns: the next one starts at a new break, after 15 seconds, or on a strong beat after nine.
+let show=-1,showT=9,lastShow=-1,grand=0;
+function nextShow(){if(show>=0)lastShow=show;show++;showT=0}
+function perform(L,a){
+  const list=L.shows.split(','),f=min(1,showT/.9),z=1+.14*grand+.06*kick*grand;
+  g.save();g.translate(W/2,H*.485);g.rotate(.06*sin(amb*.23)*grand);g.scale(z,z);g.translate(-W/2,-H*.485);
+  if(f<1&&lastShow>=0)SOLO[list[lastShow%list.length]](L,a*(1-f));
+  SOLO[list[max(0,show)%list.length]](L,a*f);g.restore();
+}
+
+// ---- the band: every instrument that is heard has a place of its own above the words, drawn with lines of light. See band.py.
+// It has nothing to do with the visualizer: it has its own switch, and stands behind the words and in front of everything else.
+const cast=[0,0,0,0],struck_=[0,0,0,0],skins=[];let told=null,aside=1; // How much of drums, bass, guitar and piano is there; kick, snare, hi-hat, crash
+const neck=open=>({open,amp:new Float32Array(open.length),hand:3,at:null,since:9}),BASS=neck([28,33,38,43]),GUITAR=neck([40,45,50,55,59,64]),tines=new Map();
+// Where a player would take this note: on the string that keeps the hand where it is.
+function finger(N,tone){
+  let best=null,cost=99;N.open.forEach((o,i)=>{const f=Math.round(tone-o);if(f<0||f>15)return;const c=f?abs(f-N.hand):2.5;if(c<cost){cost=c;best=[i,f]}});
+  if(best){if(best[1])N.hand+=(best[1]-N.hand)*.6;N.at=best;N.since=0}
+}
+function play_(dt,lost){
+  const b=lost||!st.rate?null:st.band,want=b?[b[0],b[7],+(b[10]===1),+(b[10]===2)]:[0,0,0,0];
+  want.forEach((w,i)=>cast[i]+=(w-cast[i])*(1-exp(-dt*(w>cast[i]?3.2:1.8))));
+  [9,11,16,2.6].forEach((q,i)=>struck_[i]*=exp(-dt*q));
+  for(const N of [BASS,GUITAR]){N.since+=dt;for(let i=0;i<N.amp.length;i++)N.amp[i]*=exp(-dt*(N===BASS?2.4:3.4))}
+  for(const [k,v] of tines){const u=v*exp(-dt*3.2);if(u<.02)tines.delete(k);else tines.set(k,u)}
+  for(let i=skins.length-1;i>=0;i--)if((skins[i].t+=dt/.5)>=1)skins.splice(i,1);
+  // Tall words need the room. The band steps back for them.
+  let high=H;for(const w of st.words)if(est>=w.at)high=min(high,Y(w.y)-w.pt/.75*K*.42);aside+=(max(.3,min(1,(high-H*.2)/(H*.08)))-aside)*(1-exp(-dt*5));
+  if(b){
+    if(told){
+      const hit=(i,n,p)=>{if(b[n]!==told[n]){struck_[i]=max(struck_[i],b[p]);return true}};
+      if(hit(0,1,2))skins.push({t:0,p:b[2]});hit(1,3,4);if(hit(2,5,6)&&b[6]>.8)struck_[3]=1;
+      if(b[9]!==told[9]&&b[8]){finger(BASS,b[8]);if(BASS.at)BASS.amp[BASS.at[0]]=1}
+      if(b[12]!==told[12]&&b[11]){
+        if(b[10]===2){tines.set(b[11],1);if(tines.size>8)tines.delete(tines.keys().next().value)}
+        else{finger(GUITAR,b[11]);if(GUITAR.at){const [i]=GUITAR.at;for(let k=0;k<(b[14]>.5?3:1)&&i+k<6;k++)GUITAR.amp[i+k]=max(GUITAR.amp[i+k],.55+.45*b[13])}}}
+    }
+    told=b}
+}
+// A soft light. A picture that is ready costs much less than a new gradient.
+const lamp=(x,y,r,c,a)=>{if(a<.01)return;const was=g.globalAlpha;g.globalAlpha=min(1,a);g.drawImage(disc(c,1),x-r,y-r,r*2,r*2);g.globalAlpha=was};
+const oval=(x,y,rx,ry,r=0)=>{g.beginPath();g.ellipse(x,y,rx,ry,r,0,TAU)};
+function light_(c,w,a){g.lineCap=g.lineJoin='round';g.strokeStyle=rgb(c,.2*a);g.lineWidth=w*4.5;g.stroke();g.strokeStyle=rgb(c,a);g.lineWidth=w;g.stroke()}
+function kit(L,a){
+  const S=min(H,W*.5625),u=S*.053,x0=W/2,y0=H*.125+2.2*u,[k,s,h,c]=struck_,m=st.motion?1:0,line=1.5*max(Z,.6),rest=.5*a,X_=x=>x0+x*u,Y_=y=>y0+y*u;
+  // Stands first, faint
+  g.beginPath();for(const [x,y,b] of [[-1.62,-1.3,.95],[1.5,-2,.95]]){g.moveTo(X_(x),Y_(y));g.lineTo(X_(x),Y_(b-.25));g.moveTo(X_(x-.28),Y_(b));g.lineTo(X_(x),Y_(b-.4));g.lineTo(X_(x+.28),Y_(b))}g.lineWidth=line*.8;g.strokeStyle=rgb(L.accent,.28*a);g.stroke();
+  const drum=(x,y,rx,ry,h_,c_,e)=>{ // A drum from the side: its skin, and the shell below
+    const X1=X_(x),Y1=Y_(y)+e*u*.05*m,R=rx*u*(1+.05*e*m),r=ry*u;if(e>.03){g.save();oval(X1,Y1,R,r);g.clip();lamp(X1,Y1,R*1.1,c_,.9*e*a);g.restore();lamp(X1,Y1,R*2.1,c_,.35*e*a)}
+    oval(X1,Y1,R,r);light_(c_,line*(1+.8*e),rest+(a-rest)*e);g.beginPath();g.moveTo(X1-R,Y1);g.lineTo(X1-R*.94,Y1+h_*u);g.ellipse(X1,Y1+h_*u,R*.94,r,0,PI,0,true);g.lineTo(X1+R,Y1);g.lineWidth=line*.9;g.strokeStyle=rgb(c_,.6*rest+.4*e*a);g.stroke()};
+  drum(-.5,-1.68,.44,.12,.42,L.accent2,.3*s);drum(.5,-1.68,.44,.12,.42,L.accent2,.3*s);
+  // The kick faces us. A ring of air leaves it.
+  const q0=.9*u,R=q0*(1+.09*k*m);for(const q of skins){const z=1-(1-q.t)**2;oval(x0,y0,q0*(1+.8*z),q0*(1+.8*z));g.strokeStyle=rgb(L.accent,.6*q.p*(1-q.t)**1.5*a*(m?1:.4));g.lineWidth=(5*(1-q.t)+.6)*line;g.stroke()}
+  if(k>.03){lamp(x0,y0,R,L.accent,.75*k*a);lamp(x0,y0,R*2,L.accent,.3*k*a)}
+  oval(x0,y0,R,R);light_(L.accent,line*(1.3+1.4*k),rest+(a-rest)*k);oval(x0,y0,R*.86,R*.86);g.lineWidth=line*.7;g.strokeStyle=rgb(L.accent,.55*rest+.4*k*a);g.stroke();oval(x0,y0,R*.2,R*.2);g.stroke();
+  drum(-1.42,-.42,.62,.17,.3,L.on||L.accent,s);
+  // Brass swings when it is hit
+  const brass=(x,y,rx,r,e,two)=>{const an=r+(two?0:.16*e*m*sin(tick*.021)),X1=X_(x),Y1=Y_(y);if(e>.03)lamp(X1,Y1,rx*u*1.5,L.accent2,.5*e*a);
+    oval(X1,Y1-(two?.05+.05*e*m:0)*u,rx*u,rx*u*.12,an);light_(L.accent2,line*(1+.7*e),rest+(a-rest)*e);if(two){oval(X1,Y1+.07*u,rx*u,rx*u*.12);light_(L.accent2,line,rest+(a-rest)*.7*e)}};
+  brass(-1.62,-1.3,.56,0,h,true);brass(1.5,-2,.8,-.16,c,false);
+}
+function fretboard(L,N,a,x0,x1,c,thick,wild){ // From the end of the neck at x0 to the hand that picks at x1
+  const n=N.open.length,cy=H*.205,wide=min(H,W*.5625)*(n>4?.092:.078),m=st.motion?1:.3,line=max(Z,.6),P=(i,t)=>[x0+(x1-x0)*t,cy+(i/(n-1)-.5)*wide*(.62+.38*t)+H*.02*(.5-t)],T=f=>1-2**(-f/12);
+  const fade=(q,o)=>{const p=g.createLinearGradient(x0,0,x1,0);p.addColorStop(0,rgb(q,0));p.addColorStop(.1,rgb(q,o));p.addColorStop(.86,rgb(q,o));p.addColorStop(1,rgb(q,0));return p};
+  // Frets, and the dots that players look for
+  g.lineCap='round';g.beginPath();for(let f=1;f<=15;f++){const t=T(f),[x,y]=P(-.12,t),[,y2]=P(n-.88,t);g.moveTo(x,y);g.lineTo(x,y2)}g.lineWidth=line*.9;g.strokeStyle=fade(c,.3*a);g.stroke();
+  g.fillStyle=rgb(c,.3*a);for(const f of [3,5,7,9,12]){const [x,y]=P((n-1)/2,(T(f)+T(f-1))/2);g.beginPath();g.arc(x,y,wide*.045,0,TAU);g.fill()}
+  const rest=fade(c,.55*a),glow=fade(c,.26*a),hot=fade(L.on||'255,255,255',a);
+  for(let i=0;i<n;i++){
+    const e=N.amp[i],w=line*thick*(1.9-1.1*i/(n-1)),from=N.at&&N.at[0]<=i&&e>.05?T(N.at[1]):0,swing=wide*(n>4?.13:.2)*e*m,fast=tick*(.05+.013*i);
+    g.beginPath();g.moveTo(...P(i,0));if(e<.03)g.lineTo(...P(i,1));
+    else{g.lineTo(...P(i,from));for(let k=1;k<=26;k++){const v=k/26,t=from+(1-from)*v,q=P(i,t);g.lineTo(q[0],q[1]+swing*(sin(PI*v)*sin(fast)+.35*sin(TAU*v)*sin(fast*1.9+i)+wild*.35*(noise(v*37,fast)-.5)))}}
+    if(e>.03){g.strokeStyle=glow;g.globalAlpha=min(1,e*1.4);g.lineWidth=w*(6+5*wild);g.stroke();g.globalAlpha=1}
+    g.strokeStyle=rest;g.lineWidth=w;g.stroke();if(e>.03){g.strokeStyle=hot;g.globalAlpha=min(1,e*1.3);g.stroke();g.globalAlpha=1}
+  }
+  // The hand: a light on the fret, for a distorted chord with the two strings beside it
+  if(N.at){const [i,f]=N.at,o=a*max(0,1-N.since/1.6);for(let k=0;k<n-i&&k<3;k++){if(k&&N.amp[i+k]<.05)break;const at=max(0,(T(f+(k?2:0))+T(max(0,f-1+(k?2:0))))/2),[x,y]=P(i+k,at),e=N.amp[i+k];lamp(x,y,wide*(.24+.34*e),c,.8*o);lamp(x,y,wide*.1,L.on||'255,255,255',o)}
+    // Where the string is picked
+    const [x,y]=P(i,.88),e=max(0,1-N.since*5);if(e>0)lamp(x,y,wide*(.22+.28*e),c,.6*e*a)}
+}
+function keys_(L,a){ // Two and a half octaves. A key that is played throws its light up.
+  const lo=48,n=30,x0=W*.6,x1=W*.965,y0=H*.15,h=min(H,W*.5625)*.115,line=max(Z,.6),black=[1,3,6,8,10],whites=[];for(let i=0;i<n;i++)if(!black.includes((lo+i)%12))whites.push(lo+i);
+  const w=(x1-x0)/whites.length,Xk=t=>x0+whites.indexOf(t)*w,end=x=>max(.08,min(1,(x-x0)/(W*.07)+.1,(x1-x)/(W*.07)+.1)),lit=new Map();
+  for(const [t,e] of tines){let q=Math.round(t);while(q<lo)q+=12;while(q>=lo+n)q-=12;lit.set(q,max(e,lit.get(q)||0))}
+  const shine=(x,ww,e)=>{const up=H*.13*(st.motion?.4+.6*e:.4),q=g.createLinearGradient(0,y0,0,y0-up);q.addColorStop(0,rgb(L.accent,.6*e*a));q.addColorStop(1,rgb(L.accent,0));g.fillStyle=q;g.fillRect(x,y0-up,ww,up)};
+  for(const t of whites){const x=Xk(t),e=lit.get(t)||0,o=end(x+w/2);g.beginPath();g.roundRect(x+line,y0,w-2*line,h,[0,0,w*.14,w*.14]);if(e){g.fillStyle=rgb(L.on||L.accent,.7*e*a);g.fill()}
+    g.lineWidth=line*1.1;g.strokeStyle=rgb(L.accent,((pale(L)?.75:.42)*o+.4*e)*a);g.stroke();if(e)shine(x+w*.12,w*.76,e)}
+  for(let i=0;i<n;i++){const t=lo+i;if(!black.includes(t%12)||i===n-1)continue;const x=Xk(t-1)+w*.7,e=lit.get(t)||0,o=end(x);g.fillStyle=rgb(e?L.on||L.accent:L.accent2,(.36*o*(1-e)+.9*e)*a);g.beginPath();g.roundRect(x,y0,w*.6,h*.6,[0,0,w*.1,w*.1]);g.fill();if(e)shine(x,w*.6,e)}
+}
+function players(L){ // The neck of the bass points to the left and that of the guitar to the right, as on a stage.
+  if(max(...cast)<.02)return;const a=aside*(1-.85*cry)*(view==='desktop'?.95:1),far_=q=>W*.03*(1-q);
+  if(cast[0]>.02)kit(L,a*cast[0]);
+  if(cast[1]>.02)fretboard(L,BASS,a*cast[1]*(1-.6*dock*(view!=='desktop')),W*.03-far_(cast[1]),W*.4-far_(cast[1]),L.accent2,1.6,0);
+  if(cast[2]>.02)fretboard(L,GUITAR,a*cast[2],W*.97+far_(cast[2]),W*.6+far_(cast[2]),L.accent,1,st.band?.[14]||0);
+  if(cast[3]>.02)keys_(L,a*cast[3]);
+}
+
+// ---- words. Each word is drawn once, with its shadow or glow, then only moved.
+const moveOf=L=>st.play||L.move; // The helper chooses a move for each line, or takes the user's choice.
+function word(w,s,on){
+  const L=LOOK[s],second=w.row%2,ink=on&&L.on||(second?L.b:L.a),px=w.pt/.75*K,flat=moveOf(L)==='glitch',bold=w.row>9,id=s+ink+px.toFixed(1)+w.t+(on?1:0)+flat+bold+view; // Rows from 10 are in bold letters, see kinetic.py
+  let c=sprites.get(id);if(c)return c;
+  if(sprites.size>120)sprites.clear();
+  const font=`${bold?L.weight:L.thinweight} ${px}px "${bold?L.font:L.thin}","Yu Gothic UI","Malgun Gothic","Segoe UI Emoji",sans-serif`;
+  lg.font=font;const pad=px*.32+12,m=lg.measureText(w.t);
+  c=document.createElement('canvas');c.width=Math.ceil(m.width+pad*2);c.height=Math.ceil(px*1.5+pad);c.pad=pad;c.soft=px*.35;c.font=font;
+  const q=c.getContext('2d');q.font=font;q.textAlign='center';q.textBaseline='alphabetic';q.lineJoin='round';
+  // Centre by the height of a capital: every font then sits on the same middle.
+  const cap=q.measureText('H'),x=c.width/2,y=c.height/2+(cap.actualBoundingBoxAscent-cap.actualBoundingBoxDescent)/2;
+  if(view==='desktop'){q.save();q.shadowOffsetX=9999;for(const [r,a] of [[.1,.5],[.34,.6]]){q.shadowColor=rgb('0,0,0',a);q.shadowBlur=px*r;q.fillText(w.t,x-9999,y)}q.restore()}
+  if(L.shade){const d=L.drop*K*(px/K>70?1.25:.8);q.fillStyle=q.strokeStyle=rgb(second?L.shade2:L.shade,s===1&&!second?.35:.92);if(L.line){q.lineWidth=px*.13;q.strokeText(w.t,x+d*.7,y+d*.7)}q.fillText(w.t,x+d,y+(flat?0:d))}
+  if(L.glow){q.shadowColor=rgb(L.glow);q.shadowBlur=px*(on?.28:.14)}
+  if(L.line){q.strokeStyle=rgb(L.line);q.lineWidth=px*.13;q.strokeText(w.t,x,y)}
+  if(L.grad){const u=q.createLinearGradient(0,y-px*.72,0,y+px*.06);u.addColorStop(.25,rgb(ink));u.addColorStop(1,rgb(L.grad));q.fillStyle=u}else q.fillStyle=rgb(ink);
+  q.fillText(w.t,x,y);
+  sprites.set(id,c);return c;
+}
+// The part of the word that was sung so far, with a soft edge.
+const cut=document.createElement('canvas'),cg=cut.getContext('2d');
+function swept(c,p,back){
+  if(cut.width<c.width||cut.height<c.height){cut.width=max(cut.width,c.width+64);cut.height=max(cut.height,c.height+32)}
+  cut.w=c.width;cut.h=c.height;cg.clearRect(0,0,cut.w,cut.h);cg.drawImage(c,0,0);
+  const e=c.pad-c.soft+p*(c.width-2*c.pad+c.soft),f=back?c.width-e:e,q=cg.createLinearGradient(f,0,back?f-c.soft:f+c.soft,0);
+  q.addColorStop(0,'#000');q.addColorStop(1,'#0000');cg.globalCompositeOperation='destination-in';cg.fillStyle=q;cg.save();cg.beginPath();cg.rect(0,0,cut.w,cut.h);cg.clip();cg.fillRect(0,0,cut.w,cut.h);cg.restore();cg.globalCompositeOperation='source-over';
+  return cut;
+}
+// A held note: its letters rise and light up one after the other.
+const LETTERS=/^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{N}\p{P}\p{M}ー]+$/u; // Other scripts join their letters.
+const cutter=new Intl.Segmenter(undefined,{granularity:'grapheme'}),split=new Map();
+function letters(w,s){ // [letter, distance of its middle from the middle of the word]
+  const c=word(w,s,false),id=c.font+w.t;let a=split.get(id);if(a)return a;
+  if(split.size>200)split.clear();
+  a=[];if(LETTERS.test(w.t)){lg.font=c.font;const all=lg.measureText(w.t).width;let done='';for(const {segment:q} of cutter.segment(w.t)){done+=q;a.push([q,lg.measureText(done).width-lg.measureText(q).width/2-all/2])}}
+  if(a.length<2||a.length>16)a=[];split.set(id,a);return a;
+}
+function held(w,s,parts,x,y,sx,sy,r,sl,a,lit){
+  const n=parts.length,px=w.pt/.75*K,p=(est-w.sing)/(w.till-w.sing),rest=max(0,min(1,1-(est-w.till)/.35));
+  parts.forEach(([t,dx],i)=>{
+    const u=max(0,min(1,(p*1.7*n-i)/2)),up=u*u*(3-2*u)*rest,top=max(0,sin(PI*max(0,min(1,(p*1.7*n-i)/4)))),dy=-px*(.07*up+.05*top+.012*up*sin(est*5-i*.7)),z=1+.05*up+.1*top;
+    const one={...w,t},X1=x+cos(r)*sx*dx+(-sin(r)*sy+sl)*dy,Y1=y+sin(r)*sx*dx+cos(r)*sy*dy;
+    put(lg,word(one,s,false),X1,Y1,sx*z,sy*z,r,sl,a);put(lg,word(one,s,true),X1,Y1,sx*z,sy*z,r,sl,a*lit*max(0,min(1,p*n-i)));
+  });
+  return min(1,p*3)*rest;
+}
+// A word that is screamed: its letters are pulled long and tremble, and a wave runs through them. The longer it lasts, the longer they get.
+function scream(w,s,x,y,sx,sy,r,a){
+  const t=tick/1000,px=w.pt/.75*K,tall=max(1,min(1+cry*(.25+1.5*grow),H*.74/(px*sy))),shiver=px*cry*(.008+.022*grow),all=letters(w,s);
+  (all.length?all:[[w.t,0]]).forEach(([q,dx],i)=>{
+    const c=word({...w,t:q},s,false),pull=1+(tall-1)*(.9+.1*sin(t*9-i*.85)),jx=shiver*sin(t*83+i*2.1),jy=shiver*sin(t*71+i*4.7)-px*.05*(pull-1)*sin(t*9-i*.85);
+    put(lg,c,x+cos(r)*sx*dx+jx,y+sin(r)*sx*dx+jy,sx,sy*pull,r,0,a)});
+}
+function put(q,c,x,y,sx,sy,r,sl,a,show=1){
+  if(a<=.004)return;
+  q.globalAlpha=min(1,a);const A=cos(r)*sx,B=sin(r)*sx,C=-sin(r)*sy+sl,D=cos(r)*sy;
+  q.setTransform(A,B,C,D,x,y);const cw=c.w||c.width,ch=c.h||c.height;if(show<1||c.w)q.drawImage(c,0,0,cw*show,ch,-cw/2,-ch/2,cw*show,ch);else q.drawImage(c,-cw/2,-ch/2);q.setTransform(1,0,0,1,0,0);q.globalAlpha=1;
+}
+const SOFT='hop,liquid,swing',HARD='shake,glitch,slam,stamp';
+const span_=()=>st.words.length?st.end-max(0,st.words[0].at):1,QUICK={zoom:1.5,step:1.2};
+// A word in motion: smeared along its way, or out of focus. Both in pixels.
+function blurred(c,x,y,sx,sy,r,a,dx,dy,soft){
+  if(soft>.6)lg.filter=`blur(${soft.toFixed(1)}px)`;
+  const n=max(1,min(9,Math.ceil(hypot(dx,dy)/(5*Z))));for(let i=0;i<n;i++){const u=n>1?i/(n-1)-.5:0;put(lg,c,x+dx*u,y+dy*u,sx,sy,r,0,a*(n>1?1.7/n:1))}
+  if(soft>.6)lg.filter='none';
+}
+function leave(){ // The line before this one goes quickly, as if the camera moves on.
+  const t=(amb-oldAt)/.3;if(t>=1){old=null;return}
+  const q=t*t,a=(1-t)**1.5,mv=old.move,px=26*K,side=mv==='flow'||mv==='wave',up=mv==='rise'?-1:mv==='drift'?1:0,z=1+(mv==='pulse'?.5:mv==='focus'?.12:.04)*q;
+  for(const w of old.words)if(est>=w.at-.3)blurred(word(w,old.style,false),W/2+(X(w.x)-W/2)*z-(side?W*.16*q:0),H*.485+(Y(w.y)-H*.485)*z+up*px*3*q,z,z,0,a,side?W*.12*t:0,up?px*2*t:0,px*(side||up?.08:.35)*t);
+}
+function lyrics(s,L,hit){
+  const mv=moveOf(L),fresh=MODERN.includes(mv),soft=SOFT.includes(mv),hard=HARD.includes(mv),m=st.motion;lg.clearRect(0,0,W,H);
+  if(old&&m&&old.now)leave();else if(old&&m){const t=(amb-oldAt)/1.1;if(t<1)for(const [i,w] of old.words.entries())put(lg,word(w,old.style,false),W/2+(X(w.x)-W/2)*(1+.9*t),H/2+(Y(w.y)-H/2)*(1+.9*t)-20*K*t,1+.8*t,1+.8*t,(i%2?1:-1)*.1*t,0,.3*(1-t)**2);else old=null}
+  // The line moves slowly as a whole while it is sung, like in front of a camera.
+  const live=m&&st.words.length&&st.words[0].sing>-50;let cam=1,pan=0,tilt=0,cur=-1;
+  if(live){const a=st.words[0].at,u=max(0,min(1,(est-a)/max(.2,st.end-a))),w=min(1,(st.end-a)/1.5);
+    if(st.kind===0)cam=1+.045*u*w;else if(st.kind===1)cam=1+.045*(1-u)*w;else if(st.kind===4){cam=1+.02*u*w;tilt=.016*(2*u-1)*w}else{cam=1.02;pan=(st.kind===2?7:-7)*(1-2*u)*w*K}}
+  const calm=min(1.075,cam*(1+.05*chorus)),big=max(calm,min(calm*(1+heavy*(.055*boom+.02*crack+.05*drop)),raw?W*.482/raw:9)),fade=max(.06,min(.28,span_()*.3));st.words.forEach((w,i)=>{if(est>=(w.sing>-50?w.sing:w.at))cur=i});
+  hit=min(1.2,hit*(1+.5*chorus));const jolt=hard?hit:max(0,drive-1.2)*hit*.8,jx=(random()-.5)*15*jolt,jy=(random()-.5)*12*jolt;
+  const span=st.words.length?st.end-max(0,st.words[0].at):1,gone=max(.05,min(.16,span*.22)),out=m&&st.rate&&!fresh?max(0,min(1,(est-st.end+gone)/gone)):0;
+  reach=raw=0;
+  st.words.forEach((w,i)=>{
+    let age=est-w.at,ahead=1;if(age<0){if(blur_<.02)return;ahead=blur_;age=1} // A paused line shows the words that were still to come too, so that it stands whole.
+    let since=est-(w.sing>-50?w.sing:w.at); // Since the voice, not since it began to arrive
+    if(!st.rate){age=max(age,1);since=max(since,1)} // Paused: every word in its finished form
+    // In fast songs a word arrives faster, so that it stands before the next one comes.
+    const gap=(st.words[i+1]?st.words[i+1].at:st.end)-w.at,came=age*(QUICK[mv]||(soft?1.3:1))/(gap>.02?max(.4,min(1,gap/.3)):1);
+    const on=i===cur&&w.at>-50,side=w.row%2?1:-1,len=soft?.34:.17,e=m?max(0,1-came/len)**3:0,p=m&&since>=0?exp(-since*7):0;
+    let x=w.x,y=w.y,r=0,sx=1,sy=1,sl=0,mx=0,my=0,haze=0,a=m?min(1,came/(soft?.22:.06)):st.rate?min(1,age/fade)*max(0,min(1,(st.end-est)/fade)):1,show=1;if(!m)a=a*a*(3-2*a);a*=ahead; // Without animation the line only fades in and out
+    if(m&&fresh){
+      const u=min(1,age/max(.08,min(.24,gap>.02?gap*.8:.24))),q=(1-u)**3*drive,px=w.pt/.75,way=i%2?1:-1;a=min(1,u*2.2)*ahead;
+      if(q<=0);else if(mv==='flow'){x+=110*q;mx=150*q;sx=sy=max(.3,1-.3*q)}
+      else if(mv==='focus'){haze=px*.3*q;sx=sy=1+.22*q}
+      else if(mv==='pulse'){haze=px*.12*q;sx=sy=1+1.1*q}
+      else if(mv==='rise'){y+=60*q;my=70*q}
+      else if(mv==='wave'){y+=way*50*q;my=60*q;x+=30*q}
+      else if(mv==='float'){haze=px*.2*q;y+=26*q;sx=sy=1-.12*q}
+      else{y-=60*q;my=70*q;r=way*.07*q}
+    }
+    else if(m&&mv==='slam'){const q=max(0,1-came/.13);sx=sy=1+2.4*q*q}
+    else if(m&&mv==='stamp'){const q=max(0,1-came/.1);sx=sy=1+1.5*q;r=side*.12*q}
+    else if(m&&mv==='zoom'){const q=max(0,1-came/.4)**2;sx=sy=1-.9*q}
+    else if(m&&mv==='pop'){const q=min(1,came/.38);sx=sy=1-exp(-q*6)*cos(q*11)}
+    else if(m&&mv==='type')show=min(1,age/max(.08,.028*w.t.length));
+    else if(m&&mv==='step'){const q=floor(max(0,1-came/.25)*4)/4;y-=100*q}
+    else if(e){if(st.kind===0)sx=sy=1+1.6*e;else if(st.kind===1){y-=120*e;r=side*.3*e}else if(st.kind===2)x+=side*220*e;else if(st.kind===3){y+=80*e;r=-side*.5*e;sx=sy=1-.6*e}else{sx=1+1.7*e;sy=1-.8*e}}
+    let z=fresh?1+.03*p*drive+.025*hit*drive**1.6:1+(on?.05:0)+.07*p+.08*hit;
+    if(live){const late=tune[min(tune.length-1,2*abs(i-max(0,cur)))]||[0,0];const u=fresh?.4:1;y-=9*u*late[0];z*=1+.045*u*late[1]} // The tune lifts the word that is sung, and the others follow it like a wave.
+    if(cry>.01&&cur>=0){if(on){x+=(360-x)*cry;y+=(186-y)*cry;z*=1+cry*(.18+.75*grow)}else a*=1-min(1,2.5*cry)} // The held word comes to the front, alone
+    const c0=word(w,s,false),half=c0.width/2-c0.pad,room=(W/2-abs(pan))/big*(.985-.1*cry)-abs(X(x)-W/2);if(half*z>room)z=max(1,room/half); // Long words stay on the screen
+    sx*=z;sy*=z;{const far_=abs(X(on&&cry>.01?x:w.x)-W/2)+half*z;raw=max(raw,far_);reach=max(reach,far_*big)}
+    if(m&&fresh&&jolt>0){x+=jx;y+=jy;r+=side*.012*jolt*sin(amb*47)}
+    if(m){
+      if(mv==='shake'||mv==='slam'||mv==='stamp'){r+=side*(mv==='shake'?-.024:mv==='slam'?.012:0);x+=jx;y+=jy;sx*=1+.4*out;sy*=1+.4*out}
+      else if(mv==='float'){y+=2.5*sin(amb*1.1+i*.7)}
+      else if(mv==='hop'){const h=floor(amb*5)+i*7;r+=.035*sin(h*12.9);x+=1.6*sin(h*4.1);y+=1.6*cos(h*7.7)+20*out}
+      else if(mv==='glitch'){x+=jx;y+=2*sin(amb*2+i*.5);sy*=1-.8*out}
+      else if(mv==='liquid'){sl=.1*sin(amb*1.1+i*.8);y+=3*sin(amb*.8+i)}
+      else if(mv==='swing'){r+=.07*sin(amb*2.2+i*.9);y+=5*abs(sin(amb*2.2+i*.9))+30*out}
+      else if(mv==='wave'){y+=3.5*sin(amb*1.7-w.x*.012)}
+      else if(mv==='zoom'){x+=(x-360)*.7*out;y+=(y-186)*.7*out;sx*=1+.9*out;sy*=1+.9*out;y+=3*sin(amb+i)}
+      else if(mv==='pop'){r+=side*.03+.03*sin(amb*3+i)*kick;sx*=1-out;sy*=1-out}
+      else if(mv==='step'){y+=6*floor(2*sin(amb*4+i))/2;a=out>.5?0:a}
+    }
+    const draw=(c,q)=>mx||my||haze?blurred(c,X(x),Y(y),sx,sy,r,a*q,mx*K,my*K,haze*K):put(lg,c,X(x),Y(y),sx,sy,r,sl,a*(1-out)*q,show),sung=w.sing>-50&&est>=w.sing;
+    const parts=m&&sung&&show===1&&w.till-w.sing>=1&&L.on?letters(w,s):[];
+    if(on&&sung&&cry>.03)scream(w,s,X(x),Y(y),sx,sy,r,a);
+    else if(parts.length){
+      const next=st.words[i+1],lit=max(0,on?1:1-(est-(next?next.sing:st.end))/.3),swell=held(w,s,parts,X(x),Y(y),sx,sy,r,sl,a*(1-out),lit);
+      glowAt(X(x),Y(y),w.pt/.75*K*(.8+.3*parts.length),L.on,.3*swell*lit*a*(1-out));
+    }else if(sung){ // The colour runs through the word while it is sung, and fades when the next one starts.
+      draw(word(w,s,false),1);
+      const p=min(1,(est-w.sing)/max(.05,w.till-w.sing)),next=st.words[i+1],q=fresh?1-max(0,est-max(w.till,w.sing+.35))/.7:on?1:1-(est-(next?next.sing:st.end))/.3,lit=on?max(q,cry):q;
+      if(lit>0)draw(p<1?swept(word(w,s,true),p,/[\u0590-\u08ff]/.test(w.t)):word(w,s,true),min(1,lit));
+    }else draw(word(w,s,on&&sung),1);
+    if(mv==='type'&&on&&(show<1||floor(amb*3)%2)){const c=word(w,s,on),h=w.pt/.75*K;lg.fillStyle=rgb(L.accent);lg.fillRect(X(x)-c.width/2+c.width*show-h*.2,Y(y)-h*.4,h*.1,h*.8)}
+    if(m&&(mv==='slam'||mv==='pop')&&on&&w.hit!==1&&since<.2){w.hit=1;if(lastHit!==w.t+w.at){lastHit=w.t+w.at;emit(mv==='slam'?9:4,X(x),Y(y)+w.pt*.4*K,520*Z,120*Z,.8)}}
+  });
+  soften();const drift=still_()?0:blur_,near_=max(1,min(1+drift*(.03+.012*sin(tick/2300)),reach?W*.49/reach:9)),big_=big*near_;pan+=drift*W*.004*sin(tick/3100);shot=[pan,tilt,big_];
+  g.save();g.translate(W/2+pan,H*.485);g.rotate(tilt);g.scale(big_,big_);g.translate(-W/2,-H*.485);echoes(L);split_(L);
+  if(mv==='liquid'&&m){
+    const step=max(3,floor(H/240)),amp=(1.6+7*hit+46*out)*K*.5;
+    for(let y=0;y<H;y+=step)g.drawImage(layer,0,y,W,step,sin(y/(38*K)*2+amb*2.1)*amp+sin(y/(13*K)+amb*3.3)*amp*.35,y+out*36*K*sin(y/(20*K)),W,step+1);
+  }else g.drawImage(layer,0,0);
+  g.restore();
+}
+let lastHit='';
+function glitch(hit){ // Tear the picture sideways on hard beats
+  for(let i=0;i<7;i++){const y=random()*H,h=(4+random()*26)*K*.7,d=(random()-.5)*70*K*hit;g.drawImage(cv,0,y,W,h,d,y,W,h)}
+}
+// ---- impact: the picture itself is hit. Kick, snare and drops come from the helper, see sound.py.
+// heavy is 0 for calm songs, which keep still, and 1 for metal. Only movement follows every hit; light has its own limit.
+let heavy=0,punch=1,boom=0,crack=0,drop=0,kicks=null,snares=null,drops=null,shockAt=-9,reach=0,raw=0;const shocks=[];
+function strike(dt,lost){
+  const want=st.motion&&!lost?max(0,(st.impact-.35)/.65):0,now=performance.now()/1000;
+  heavy+=(want-heavy)*(1-exp(-dt*6));punch=min(1,st.impact/.35);
+  drive+=(DRIVE[st.level]-drive)*(1-exp(-dt*4));
+  boom*=exp(-dt*7);crack*=exp(-dt*10);drop*=exp(-dt*2.4);
+  const on=kicks!==null&&st.motion&&!lost;
+  if(st.kicks!==kicks){if(on){boom=max(boom,st.kickPower);if(heavy>.3&&st.kickPower>.6&&now-shockAt>.24){shocks.push({t:0,p:st.kickPower*heavy});shockAt=now}}kicks=st.kicks}
+  if(st.snares!==snares){if(on)crack=max(crack,st.snarePower);snares=st.snares}
+  if(st.drops!==drops){if(on&&heavy>.1){drop=boom=1;for(let i=0;i<3;i++)shocks.push({t:-.13*i,p:1.5*heavy});for(let i=0;i<14*min(1,heavy);i++)emit(4,W*random(),H*(.9+.2*random()),420*Z,520*Z,1.5,.9)}drops=st.drops}
+  if(shocks.length>7)shocks.splice(0,shocks.length-7);
+}
+function shockwaves(L,dt){ // A ring runs out from the middle on a kick, and a thin light across on a snare.
+  for(let i=shocks.length-1;i>=0;i--){
+    const k=shocks[i];k.t+=dt/.55;if(k.t>=1){shocks.splice(i,1);continue}if(k.t<=0)continue;
+    const u=1-(1-k.t)**2.4,r=H*(.12+.95*u);g.beginPath();g.arc(W/2,H*.485,r,0,TAU);neon(k.p>1?L.on||L.accent:L.accent,(15*(1-k.t)+1)*Z*min(1.4,k.p),min(1,.85*k.p)*(1-k.t)**1.6)}
+  const a=min(1,crack*heavy);if(a>.05){const h=H*(.006+.02*crack),w=W*(.45+.35*crack);g.globalAlpha=a;g.drawImage(disc(L.accent,1),W/2-w,H*.485-h*2.2,w*2,h*4.4);g.globalAlpha=a*.8;g.drawImage(disc('255,255,255',1),W/2-w*.6,H*.485-h*.6,w*1.2,h*1.2);g.globalAlpha=1}
+}
+let still=true;
+function camera(){ // The whole picture jumps closer and shakes. It is always large enough to hide its own edges.
+  const t=performance.now()/1000,low=levels[1]*.5+levels[3]*.5,a=heavy*(.55*boom+.9*crack+1.3*drop+.1*low*low)+(.35+.65*heavy)*(cry*(.3+.55*grow)+.7*exhale),sway=st.motion?lead*(pitch-.5):0,near=.05*lead*bend+.06*exhale;
+  if(a<.01&&abs(sway)<.004&&near<.002){if(!still){cv.style.transform='';still=true}return}
+  still=false;const edge=view==='desktop'?0:1,room=max(0,.497-reach/W); // Words are never cut off, and on the wallpaper there are no edges to hide.
+  const s=min(1.6*max(1,.8*drive),a)*.0085,k=min(1,room/(s*1.6*(1+edge)+.0001)),x=s*k*(sin(t*61)+.6*sin(t*97+1))*.9,y=s*(edge?.4+.6*k:1)*1.5*(sin(t*71+2)+.6*sin(t*103)),r=s*k*.5*sin(t*53+.5)-sway*.03*edge;
+  const least=1+edge*(2*max(abs(x),abs(y))+abs(r)*2*W/H),z=max(least,min(1+near+heavy*(.05*boom+.018*crack+.085*drop),reach>0?W*(.497-abs(x))/reach:9));
+  cv.style.transform=`translate(${(x*100).toFixed(3)}%,${(y*100).toFixed(3)}%) rotate(${r.toFixed(5)}rad) scale(${z.toFixed(4)})`;
+}
+const ghost=document.createElement('canvas'),hg=ghost.getContext('2d');
+function split_(L){ // The words come apart in the two colours of the style for a moment.
+  const d=heavy*(.7*max(0,crack-.35)+.9*max(0,drop-.45))*9*K;if(d<.8)return; // Only for an instant, or it looks like a thick shadow.
+  const w=W>>1,h=H>>1;if(ghost.width!==w||ghost.height!==h){ghost.width=w;ghost.height=h}
+  for(const [c,q] of [[L.accent,-1],[L.accent2,1]]){
+    hg.globalCompositeOperation='copy';hg.drawImage(layer,0,0,w,h);hg.globalCompositeOperation='source-in';hg.fillStyle=rgb(c);hg.fillRect(0,0,w,h);
+    g.globalAlpha=.55;g.drawImage(ghost,q*d,0,W,H)}
+  g.globalAlpha=1;
+}
+function listen(dt,lost){
+  let all=0,sum=0,tones=0;const f=1-.4**(dt*30),now=[0,0,0];
+  st.bands.forEach((b,i)=>{const q=lost?0:b/255;all+=q/24;now[floor(i/8)]+=q/8;const w=max(0,q-.35)**2;if(i>3){sum+=w;tones+=w*i}levels[i]+=(q-levels[i])*(q>levels[i]?1-(1-st.up)**(dt*30):1-(1-st.down)**(dt*30))});
+  energy+=(min(1,max(.25,.8*heavy,(all-.3)*2.6))-energy)*(1-.98**(dt*30));
+  kick*=exp(-dt*8);flash*=exp(-dt*8);
+  if(st.beat!==beats){ // The helper finds the beats, see beat.py. A new number is a new beat.
+    if(st.motion&&!lost&&beats!==null){const t=performance.now()/1000;kick=max(kick,st.strength);
+      if(t-flashAt>=.34){flash=st.strength;flashAt=t}} // Light over the whole screen: three flashes per second at most.
+    beats=st.beat}
+  loud+=(max(0,all-.2)*1.4-loud)*f;
+  for(let i=0;i<3;i++){part[i]+=(now[i]-part[i])*f;hit3[i]=max(0,(part[i]-slowPart[i]-.025)*9);slowPart[i]+=(now[i]-slowPart[i])*(1-.94**(dt*30))}
+  if(sum>.01)tone+=(min(1,max(0,(tones/sum-5)/13))-tone)*(1-.8**(dt*30));
+  // Only instruments: a break of more than a breath, or a song without lyrics.
+  const still=st.rate>0&&!lost&&st.mode==='BREAK'&&!st.words.length&&all>.12;
+  quietFor=still?quietFor+dt:0;const free=(st.mode==='VIDEO'||st.mode==='AUDIO')&&st.rate>0&&!lost&&!st.words.length&&all>.03;
+  const want=quietFor>.7||free?1:st.mode==='VIDEO'&&st.rate&&all>.12?.45:0;grand+=((free?1:0)-grand)*(1-exp(-dt*1.3));
+  if(want===1&&!inBreak){inBreak=true;nextShow()}if(!want||st.words.length&&want<1)inBreak=false;
+  solo+=(want-solo)*(1-exp(-dt*(want>solo?1.6:7)));
+  if(solo>.3){showT+=dt;if(showT>15||showT>9&&kick>.75)nextShow()}
+  if((histAt+=dt)>.13){histAt%=.13;hist.push(Array.from(levels));if(hist.length>16)hist.shift()}
+  const ease=1-exp(-dt*14);note+=((lost?0:st.note||0)-note)*ease;swell+=((lost?0:st.swell||0)-swell)*ease;
+  if((tuneAt+=dt)>.033){tuneAt=0;tune.unshift([note,swell]);if(tune.length>48)tune.pop()}
+  trailAt+=dt*st.rate;if(trailAt>.033){trailAt=0;trail.push([tone,loud]);if(trail.length>130)trail.shift()}
+}
+let trailAt=0;
+function frame(now){
+  requestAnimationFrame(frame);
+  if(now-tick<pace())return; // 60 frames a second in Cinema, 30 in the small views, and less while nothing plays
+  const dt=max(0,min(.1,(now-tick)/1000));tick=now;
+  if(!st||LOOK.length<2)return;
+  const lost=now-heard>5000;
+  const age=(now-heard)/1000,target=st.pos+min(.6,age)*st.rate;est+=dt*st.rate;
+  if(Math.abs(target-est)>.25||!st.rate)est=target;else est+=.06*(target-est);
+  const flow=dt*(st.idle?resting()>DEEP?.18:st.idle==='pause'?.35:.6:min(1,st.rate)*(.55+.75*energy)*(1+.25*chorus));vamb+=flow;if(st.idle?!still_():st.motion)amb+=flow;
+  const bars=st.visual&&!(st.idle&&resting()>.35);shown_+=((bars?1:0)-shown_)*(1-exp(-dt*4));if(shown_>.98&&bars)shown_=1;
+  rest(dt);strike(dt,lost);listen(dt,lost);feel(dt,lost);play_(dt,lost);
+  const now_=!!st.chorus&&st.motion&&!lost;chorus+=((now_?1:0)-chorus)*(1-exp(-dt*(now_?3:1.5)));
+  if(now_&&!inChorus&&st.rate)chorusAt=amb;
+  inChorus=now_;
+  const s=LOOK[st.style]?st.style:1,L=LOOK[s],hit=kick*energy*punch;
+  if(view==='desktop')g.clearRect(0,0,W,H);else{scenery(L,hit,dt);shade_()}
+  if(shown_>.02){
+    const still_=amb;amb=vamb;
+    if(shown_<1){if(under.width!==W||under.height!==H){under.width=W;under.height=H}ug.globalAlpha=1;ug.clearRect(0,0,W,H);ug.drawImage(cv,0,0)}
+    g.globalAlpha=1-.85*lead;g.save();g.translate(0,view==='desktop'?-H*.08:view==='widget'&&/bars|lines/.test(L.viz)?-H*.16*dock:0);VIZ[L.viz](L,(1-.8*lead)*(1-.5*cry)*(.75+.75*solo+.3*grand+.4*chorus)*(1+.45*heavy+.35*heavy*boom));g.restore();g.globalAlpha=1;
+    if(solo*(1-lead)>.03)add2(L,()=>perform(L,solo*(1-lead)));
+    if(lead>.03)add2(L,()=>hero(L,min(1,lead*1.25)));
+    if(view==='desktop')add2(L,()=>shockwaves(L,dt));
+    if(view==='desktop'){fadeOut(1);fadeOut(0);if(shown_<1){g.globalCompositeOperation='destination-in';g.globalAlpha=shown_;g.fillStyle='#000';g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over';g.globalAlpha=1}}
+    else if(shown_<1){g.globalAlpha=1-shown_;g.drawImage(under,0,0);g.globalAlpha=1} // Fade over the picture without it
+    amb=still_;
+  }
+  const burst=(amb-chorusAt)/.7;if(burst<1&&st.motion)add(()=>{glowAt(W/2,H*.485,W*(.35+.5*burst),L.accent,.7*(1-burst)**2);glowAt(W/2,H*.485,W*.3,'255,255,255',.35*(1-burst)**3)}); // Light opens the chorus
+  if(view!=='desktop'||shown_<=.02)add2(L,()=>shockwaves(L,dt));
+  add2(L,()=>players(L));outcry(L);particles(L,st.rate?dt:dt*.4);afterglow(L);
+  const bar=view==='cinema'?H*.105*max(chorus,.9*lead,min(1,cry*1.4)):0;if(bar>.5){g.fillStyle='#000';g.fillRect(0,0,W,bar);g.fillRect(0,H-bar,W,bar)} // The chorus is in wide screen
+  lyrics(s,L,hit);remember(L);camera();
+  if(view!=='desktop'&&HARD.includes(moveOf(L))&&hit>.45)glitch(hit);
+  controls(now,L,lost,dt);
+}
+let dock=1; // How much of the controls is visible
+const write=(id,text)=>{const e=typeof id==='string'?$(id):id;if(e.textContent!==text)e.textContent=text},time=t=>floor(t/60)+':'+String(floor(t%60)).padStart(2,'0');
+function controls(now,L,lost,dt){
+  const ready=st.mode==='READY',card=st.caption.startsWith('♪'),busy=!$('sheet').inert||held_===Infinity||document.activeElement?.matches(':focus-visible');
+  const idle=now-shown>4200&&!busy;dock+=((idle?0:1)-dock)*(1-exp(-dt*6));
+  document.body.classList.toggle('idle',idle);document.body.classList.toggle('light',view!=='desktop'&&pale(L)&&!(view==='cinema'&&chorus>.25));
+  $('dock').classList.toggle('off',idle);$('hide').classList.toggle('off',idle);tuning(lost?0:st.tuning,performance.now());$('hello').classList.toggle('off',!ready||lost||played||now-quoteAt<9600);
+  const note=lost?'Nadi is starting…':card||ready?'':st.caption;
+  $('head').classList.toggle('off',view==='desktop'?!(card||note):idle&&!card&&!note);
+  write('title',view==='desktop'&&!card?'':st.title);write('artist',view==='desktop'&&!card?'':[st.artist,st.place].filter(Boolean).join('  ·  '));write('note',note);
+  write($('pick').lastChild,(st.fixed?'':'Auto  ·  ')+(LOOK[st.style]?.name||''));write($('move').lastChild,name_(st.move));if(listing==='knobs')turned();else if(listing&&now-marked>600)mark(chosen(),false);
+  write($('tune').lastChild,/:0(;|$)/.test(st.knobs||'')?'Yours':'Auto');
+  const MODE={auto:'Auto',on:'On',off:'Off'};
+  const say=(id,text,about,no)=>{const b=$(id);write(b.lastChild,text);b.classList.toggle('no',no);if(b.title!==about)b.title=b.ariaLabel=about},own=st.animate!=='auto';
+  say('visual',MODE[st.viz],'Visualizer (V): '+(st.viz==='auto'?'Auto, follows the song':MODE[st.viz])+'. Click to change',st.viz==='off');
+  say('motion',name_(LEVELS[st.level]),'Animation (A): '+(own?name_(st.animate):'Auto, follows the song. Now '+LEVELS[st.level]),false);
+  $('motion').classList.toggle('auto',!own)
+  write($('band').lastChild,st.band?'On':'Off');$('band').style.display=st.band===false?'none':'';write($('catalog').lastChild,st.online?'On':'Off');write($('top').lastChild,onTop?'On':'Off');
+  write('play',st.paused?'\uE768':'\uE769');write('delay',st.delay||'+0 ms');
+  st.pos_=st.along*st.duration;const holding=now<held_,at=holding?want_:st.pos_;if(holding&&held_!==Infinity&&abs(st.pos_-want_)<1)held_=0;
+  const part_=st.duration?at/st.duration:0;$('bar').disabled=!st.seek;if(held_!==Infinity)$('bar').value=part_*1000;
+  $('bar').style.setProperty('--p',(part_*100).toFixed(2)+'%');document.body.style.setProperty('--accent',L.accent);
+  $('bar').ariaValueText=time(at);write('clock',st.duration?time(at)+' / '+time(st.duration):ready||st.mode==='AUDIO'?'':'Live');
+}
+// On the wallpaper the visualizer has no hard edges.
+function fadeOut(wide){const q=wide?g.createLinearGradient(0,0,W,0):g.createLinearGradient(0,0,0,H);q.addColorStop(0,'#0000');q.addColorStop(wide?.18:.1,'#000');q.addColorStop(wide?.82:.9,'#000');q.addColorStop(1,'#0000');g.globalCompositeOperation='destination-in';g.fillStyle=q;g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over'}
+// Light adds up on dark stages. On light ones it would only turn white.
+function add2(L,f){if(pale(L))f();else add(f)}
+size();setView('cinema'); // Last, because it needs everything above.
+requestAnimationFrame(frame);
+
+const STYLES="name=Impact\tfont=Century Gothic\tfile=GOTHICB.TTF\tweight=700\tthin=Century Gothic\tthinfile=GOTHIC.TTF\tthinweight=400\tupper=1\tlead=1.04\tspace=0.3\ta=255,246,240\tb=255,246,240\ton=255,190,120\tglow=255,110,70\thud=255,246,240\taccent=255,120,84\taccent2=255,190,120\tmove=pulse\tviz=bars\twviz=bars\tpart=ember\tbg=30,8,12;214,46,40;255,120,60;120,16,60\tgenre=rock,punk,hardcore,garage,grunge,ska\tflow=full,few,full,two\tshows=burst,mirror,strings,knot,sphere\nname=Glow\tfont=Century Gothic\tfile=GOTHICB.TTF\tweight=700\tthin=Century Gothic\tthinfile=GOTHIC.TTF\tthinweight=400\tupper=1\tlead=1.04\tspace=0.3\ta=255,246,240\tb=255,246,240\ton=255,186,140\tglow=255,150,100\thud=255,246,240\taccent=255,170,130\taccent2=255,120,170\tmove=flow\tviz=silk\twviz=wave\tpart=bubble\tbg=34,12,40;232,110,90;150,50,150;255,170,110\tgenre=pop,singer-songwriter,ballad,adult contemporary,soft rock\tflow=full,few,full\tshows=melody,knot,mandala,sphere,strings\nname=Sketch\tfont=Candara\tfile=Candarab.ttf\tweight=700\tthin=Candara Light\tthinfile=Candaral.ttf\tthinweight=300\tupper=1\tlead=1.04\tspace=0.27\ta=60,44,48\tb=60,44,48\ton=206,70,40\thud=60,44,48\taccent=206,100,64\taccent2=96,130,104\tmove=float\tviz=lines\twviz=wave\tpart=petal\tbg=246,234,212;255,206,160;196,214,190;255,236,200\tdeska=255,246,232\tdeskon=255,170,110\tgenre=indie,folk,acoustic,country,americana,bluegrass\tflow=full,few,full\tshows=strings,spiral,melody,mandala,terrain\nname=Neon\tfont=Tw Cen MT\tfile=TCB_____.TTF\tweight=700\tthin=Tw Cen MT\tthinfile=TCM_____.TTF\tthinweight=400\tupper=1\tlead=1.04\tspace=0.28\ta=240,238,255\tb=240,238,255\ton=110,255,220\tglow=70,240,210\thud=240,238,255\taccent=96,240,214\taccent2=210,100,255\tmove=pulse\tviz=bars\twviz=bars\tpart=star\tbg=10,8,30;120,40,220;20,150,190;220,50,170\tgenre=synthwave,electronic,electro,house,techno,dance,edm,new wave,trance,synthpop\tflow=full,few,full,two\tshows=tunnel,terrain,mirror,knot,sphere\nname=Noir\tfont=Georgia\tfile=georgiab.ttf\tweight=700\tthin=Georgia\tthinfile=georgia.ttf\tthinweight=400\tupper=1\tlead=1.04\tspace=0.27\ta=238,236,232\tb=238,236,232\ton=255,202,130\tglow=230,190,140\thud=238,236,232\taccent=214,208,196\taccent2=140,150,172\tmove=focus\tviz=lines\twviz=wave\tpart=bubble\tbg=12,13,16;66,72,86;40,42,50;104,96,88\tgenre=alternative,gothic,post-punk,darkwave,trip hop,emo,shoegaze\tflow=full,few,full\tshows=mandala,terrain,knot,melody,tunnel\nname=Inferno\tfont=Segoe UI Black\tfile=seguibl.ttf\tweight=900\tthin=Segoe UI Light\tthinfile=segoeuil.ttf\tthinweight=300\tupper=1\tlead=1.04\tspace=0.28\ta=255,244,232\tb=255,244,232\ton=255,160,70\tglow=255,110,40\thud=255,244,232\taccent=255,136,50\taccent2=255,210,100\tmove=pulse\tviz=sea\twviz=wave\tpart=ember\tbg=20,6,6;200,50,14;255,130,30;96,10,24\tgenre=metal,thrash,death metal,groove metal,deathcore,heavy metal,hard rock\tflow=full,few,full,two\tshows=strings,burst,mirror,terrain,mandala\tpunch=0.9\nname=Cathedral\tfont=Perpetua Titling MT\tfile=PERTIBD.TTF\tweight=700\tthin=Perpetua Titling MT\tthinfile=PERTILI.TTF\tthinweight=300\tupper=1\tlead=1.04\tspace=0.3\ta=246,240,255\tb=246,240,255\ton=255,206,130\tglow=200,150,255\thud=246,240,255\taccent=196,150,255\taccent2=255,200,120\tmove=rise\tviz=aurora\twviz=wave\tpart=star\tbg=16,8,34;96,50,190;180,90,220;50,40,140\tgenre=symphonic metal,black metal,gothic metal,power metal,doom,gothic,progressive metal\tflow=full,few,full\tshows=mandala,sphere,strings,spiral,tunnel\nname=Industrial\tfont=Tw Cen MT Condensed\tfile=TCCB____.TTF\tweight=700\tthin=Tw Cen MT Condensed\tthinfile=TCCM____.TTF\tthinweight=400\tupper=1\tlead=1.04\tspace=0.24\ta=240,242,240\tb=240,242,240\ton=255,206,70\tglow=255,190,60\thud=240,242,240\taccent=255,200,60\taccent2=236,110,60\tmove=pulse\tviz=bars\twviz=bars\tpart=ember\tbg=14,17,20;66,80,90;190,130,20;40,50,60\tgenre=metalcore,post-hardcore,nu metal,industrial,electronicore,djent,rapcore,rap metal\tflow=full,few,full,two\tshows=tunnel,mirror,burst,sphere,terrain\tpunch=0.9\nname=Jazz Club\tfont=Gill Sans MT\tfile=GILB____.TTF\tweight=700\tthin=Gill Sans MT\tthinfile=GIL_____.TTF\tthinweight=400\tupper=1\tlead=1.04\tspace=0.28\ta=255,244,226\tb=255,244,226\ton=255,186,104\tglow=255,170,90\thud=255,244,226\taccent=255,190,104\taccent2=96,190,206\tmove=wave\tviz=silk\twviz=wave\tpart=bubble\tbg=10,16,28;190,104,40;24,110,130;110,50,40\tgenre=jazz,swing,bossa nova,blues,big band,bebop,lounge,ragtime\tflow=full,few,full\tshows=melody,strings,spiral,knot,mirror\nname=Velvet\tfont=Candara\tfile=Candarab.ttf\tweight=700\tthin=Candara Light\tthinfile=Candaral.ttf\tthinweight=300\tupper=1\tlead=1.04\tspace=0.27\ta=255,240,240\tb=255,240,240\ton=255,150,170\tglow=255,90,130\thud=255,240,240\taccent=255,140,164\taccent2=255,200,160\tmove=flow\tviz=silk\twviz=wave\tpart=petal\tbg=34,4,20;176,20,64;230,70,100;90,14,70\tgenre=soul,r&b,rnb,smooth,neo soul,motown,quiet storm,romantic,latin\tflow=full,few,full\tshows=melody,knot,strings,mandala,spiral\nname=Vinyl\tfont=Tw Cen MT\tfile=TCB_____.TTF\tweight=700\tthin=Tw Cen MT\tthinfile=TCM_____.TTF\tthinweight=400\tupper=1\tlead=1.04\tspace=0.28\ta=255,244,224\tb=255,244,224\ton=255,170,80\tglow=255,140,60\thud=255,244,224\taccent=255,176,80\taccent2=230,100,70\tmove=pulse\tviz=lines\twviz=wave\tpart=bubble\tbg=30,14,12;196,80,30;240,160,50;110,30,50\tgenre=hip hop,hip-hop,rap,funk,disco,reggae,lo-fi,boom bap,groove,trap\tflow=full,few,full,two\tshows=mandala,mirror,spiral,burst,knot\nname=Aurora\tfont=Segoe UI\tfile=segoeuib.ttf\tweight=700\tthin=Segoe UI Light\tthinfile=segoeuil.ttf\tthinweight=300\tupper=1\tlead=1.04\tspace=0.28\ta=238,255,250\tb=238,255,250\ton=130,255,200\tglow=90,255,200\thud=238,255,250\taccent=96,246,196\taccent2=150,130,255\tmove=rise\tviz=aurora\twviz=wave\tpart=star\tbg=4,14,30;14,140,120;70,60,200;20,190,150\tgenre=ambient,new age,post-rock,dream pop,chillout,downtempo,ethereal,meditation\tflow=full,few,full\tshows=melody,terrain,spiral,sphere,strings\nname=Ocean\tfont=Gill Sans MT\tfile=GILB____.TTF\tweight=700\tthin=Gill Sans MT\tthinfile=GIL_____.TTF\tthinweight=400\tupper=1\tlead=1.04\tspace=0.28\ta=238,252,255\tb=238,252,255\ton=130,230,255\tglow=90,210,240\thud=238,252,255\taccent=104,220,240\taccent2=70,140,255\tmove=wave\tviz=sea\twviz=wave\tpart=bubble\tbg=4,20,40;10,110,160;20,170,190;30,70,170\tgenre=chill,surf,tropical house,easy listening,smooth jazz,yacht rock,soft,reggae\tflow=full,few,full\tshows=burst,terrain,sphere,melody,spiral\nname=Galaxy\tfont=Century Gothic\tfile=GOTHICB.TTF\tweight=700\tthin=Century Gothic\tthinfile=GOTHIC.TTF\tthinweight=400\tupper=1\tlead=1.04\tspace=0.3\ta=242,242,255\tb=242,242,255\ton=255,170,225\tglow=150,130,255\thud=242,242,255\taccent=160,160,255\taccent2=255,140,215\tmove=focus\tviz=orbit\twviz=ring\tpart=star\tbg=8,6,24;74,50,190;180,50,150;30,60,170\tgenre=space rock,progressive,psychedelic,drum and bass,electronic,future bass,trance,art rock\tflow=full,few,full\tshows=tunnel,spiral,sphere,knot,burst\nname=Arcade\tfont=Tw Cen MT\tfile=TCB_____.TTF\tweight=700\tthin=Tw Cen MT\tthinfile=TCM_____.TTF\tthinweight=400\tupper=1\tlead=1.04\tspace=0.28\ta=255,255,255\tb=255,255,255\ton=255,150,200\tglow=255,80,160\thud=255,255,255\taccent=255,100,170\taccent2=80,220,255\tmove=pulse\tviz=bars\twviz=bars\tpart=star\tbg=18,8,42;230,40,130;40,110,240;120,40,220\tgenre=chiptune,video game,j-pop,k-pop,hyperpop,eurodance,electropop,anime,dubstep\tflow=full,few,full,two\tshows=burst,mirror,tunnel,terrain,knot\nname=Terminal\tfont=Segoe UI\tfile=segoeuib.ttf\tweight=700\tthin=Segoe UI Light\tthinfile=segoeuil.ttf\tthinweight=300\tupper=1\tlead=1.04\tspace=0.28\ta=226,255,234\tb=226,255,234\ton=90,255,150\tglow=60,255,130\thud=226,255,234\taccent=90,255,150\taccent2=40,190,130\tmove=focus\tviz=lines\twviz=wave\tpart=star\tbg=4,14,10;10,96,60;20,150,96;6,60,60\tgenre=industrial,ebm,electronic,techno,glitch,idm,cyberpunk,breakbeat,electro-industrial\tflow=full,few,full\tshows=tunnel,terrain,sphere,mirror,spiral\nname=Comic\tfont=Tw Cen MT\tfile=TCB_____.TTF\tweight=700\tthin=Tw Cen MT\tthinfile=TCM_____.TTF\tthinweight=400\tupper=1\tlead=1.04\tspace=0.28\ta=255,255,255\tb=255,255,255\ton=255,226,80\tglow=255,200,60\thud=255,255,255\taccent=255,214,70\taccent2=255,100,120\tmove=pulse\tviz=bars\twviz=bars\tpart=bubble\tbg=20,30,96;40,110,250;250,70,110;110,60,230\tgenre=pop punk,pop-punk,ska,comedy,children,novelty,skate punk,power pop,pop rock\tflow=full,few,full,two\tshows=burst,knot,mirror,spiral,mandala\nname=Blossom\tfont=Candara\tfile=Candarab.ttf\tweight=700\tthin=Candara Light\tthinfile=Candaral.ttf\tthinweight=300\tupper=1\tlead=1.04\tspace=0.27\ta=112,36,72\tb=112,36,72\ton=230,20,96\thud=112,36,72\taccent=232,84,136\taccent2=255,150,190\tmove=float\tviz=silk\twviz=wave\tpart=petal\tbg=255,226,236;255,176,204;255,214,196;226,190,240\tdeska=255,238,244\tdeskon=255,130,176\tgenre=j-pop,k-pop,ballad,c-pop,mandopop,city pop,indie pop,dream pop,kawaii\tflow=full,few,full\tshows=mandala,spiral,melody,sphere,knot\nname=Storm\tfont=Agency FB\tfile=AGENCYB.TTF\tweight=700\tthin=Agency FB\tthinfile=AGENCYR.TTF\tthinweight=400\tupper=1\tlead=1.04\tspace=0.28\ta=238,244,252\tb=238,244,252\ton=160,214,255\tglow=120,180,255\thud=238,244,252\taccent=150,206,255\taccent2=200,220,255\tmove=focus\tviz=aurora\twviz=wave\tpart=bubble\tbg=12,17,28;50,80,124;84,110,150;30,44,80\tgenre=hard rock,post-hardcore,alternative metal,alternative rock,post-grunge,sludge,stoner,hardcore\tflow=full,few,full\tshows=strings,burst,terrain,tunnel,mirror\nname=Gold\tfont=Perpetua Titling MT\tfile=PERTIBD.TTF\tweight=700\tthin=Perpetua Titling MT\tthinfile=PERTILI.TTF\tthinweight=300\tupper=1\tlead=1.04\tspace=0.3\ta=255,246,224\tb=255,246,224\ton=255,208,110\tglow=240,190,90\thud=255,246,224\taccent=240,200,110\taccent2=130,206,170\tmove=rise\tviz=lines\twviz=wave\tpart=ember\tbg=6,24,20;20,96,76;180,130,44;12,60,60\tgenre=classical,orchestral,opera,soundtrack,film score,piano,baroque,musical,vocal\tflow=full,few,full\tshows=strings,knot,mandala,spiral,sphere\nname=Blackout\tfont=Franklin Gothic Heavy\tfile=FRAHV.TTF\tweight=400\tthin=Franklin Gothic Book\tthinfile=FRABK.TTF\tthinweight=400\tupper=1\tlead=1.04\tspace=0.26\ta=246,244,244\tb=246,244,244\ton=255,76,64\tglow=255,40,40\thud=246,244,244\taccent=255,48,44\taccent2=214,214,222\tmove=pulse\tviz=slabs\twviz=slabs\tpart=ember\tbg=5,4,6;150,10,16;46,46,54;84,6,14\tgenre=metal,thrash,death metal,heavy metal,groove metal,thrash metal,deathcore,speed metal\tflow=full,few,full,two\tshows=shock,riff,mirror,burst,tunnel\tpunch=1\nname=Breakdown\tfont=Tw Cen MT Condensed\tfile=TCCEB.TTF\tweight=800\tthin=Tw Cen MT Condensed\tthinfile=TCCM____.TTF\tthinweight=400\tupper=1\tlead=1.04\tspace=0.24\ta=246,242,255\tb=246,242,255\ton=255,120,190\tglow=255,50,130\thud=246,242,255\taccent=255,56,128\taccent2=150,110,255\tmove=pulse\tviz=slabs\twviz=slabs\tpart=ember\tbg=10,5,16;140,14,90;62,30,150;200,24,70\tgenre=metalcore,djent,post-hardcore,nu metal,deathcore,melodic metalcore,progressive metalcore,screamo,hardcore\tflow=full,few,full,two\tshows=riff,shock,tunnel,mirror,sphere\tpunch=1\nname=Abyss\tfont=Segoe UI Black\tfile=seguibl.ttf\tweight=900\tthin=Segoe UI Light\tthinfile=segoeuil.ttf\tthinweight=300\tupper=1\tlead=1.04\tspace=0.28\ta=236,246,242\tb=236,246,242\ton=150,255,214\tglow=70,220,170\thud=236,246,242\taccent=104,226,184\taccent2=196,214,208\tmove=pulse\tviz=slabs\twviz=slabs\tpart=bubble\tbg=3,8,9;8,74,66;34,48,50;6,40,56\tgenre=doom,doom metal,sludge,sludge metal,black metal,stoner,stoner metal,atmospheric black metal,post-metal,drone\tflow=full,few,full,two\tshows=shock,terrain,riff,spiral,mandala\tpunch=1\n";
+</script><script src="app/live.js"></script></body></html>

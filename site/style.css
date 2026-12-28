@@ -21,15 +21,15 @@ nav>*{pointer-events:auto}nav a{text-decoration:none;font-weight:600;padding:9px
 #sound{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 18px;border:0;border-radius:22px;background:var(--sign);color:var(--sky);font-weight:700}
 .meter{display:flex;gap:3px;height:18px;align-items:flex-end}.meter i{width:4px;height:100%;background:currentColor;transform:scaleY(.18);transform-origin:bottom}
 
-#show{height:600svh;height:600vh}
+#show{height:418vh;height:418svh} /* The pinned screen, then 60% of a screen for each part and a short rest on the last one. */
 .pin{position:sticky;top:0;height:100vh;height:100svh;display:flex;flex-direction:column;overflow:hidden}
 .stage{position:relative;flex:1 1 50%;overflow:hidden;cursor:crosshair}
 .stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
 .stage::after{content:"";position:absolute;inset:auto 0 0;height:12%;background:linear-gradient(transparent,var(--bg));pointer-events:none}
 .dock{position:relative;flex:0 0 auto;min-height:50%;display:flex;flex-direction:column;padding:4px var(--side) 14px;background:var(--bg);transition:background-color .5s}
 .acts{display:grid;flex:1}
-article{grid-area:1/1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px 5vw;align-items:center;opacity:0;visibility:hidden;transform:translateY(36px);transition:opacity .3s,transform .45s cubic-bezier(.2,1.4,.4,1),visibility .3s}
-article.past{transform:translateY(-36px)}article.on{opacity:1;visibility:visible;transform:none}
+article{grid-area:1/1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px 5vw;align-items:center;opacity:0;visibility:hidden;transition:opacity .12s,visibility .12s}
+article.on{opacity:1;visibility:visible;transition:opacity .28s .06s,visibility 0s .06s}
 article p{margin-top:12px;max-width:38em}
 .play{display:flex;gap:14px;justify-content:flex-end}
 .big{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:68px;padding:12px 28px;border:0;border-radius:34px;background:var(--accent);color:var(--on);font:700 19px/1.15 Outfit,sans-serif;text-align:center;text-decoration:none}
@@ -40,12 +40,12 @@ article p{margin-top:12px;max-width:38em}
 .pads button{height:clamp(110px,22vh,220px);border-radius:22px;background:var(--accent);color:var(--on);font-weight:700;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;padding:14px;transition:transform .12s,background-color .12s}
 .pads button:nth-child(even){background:var(--accent2);color:#120a12}
 .pads .hit,.keys .hit{transform:scale(.92);background:var(--ink)!important;color:var(--bg)}
-.keys{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;height:clamp(120px,24vh,240px);align-items:end;touch-action:none}
+.keys{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;height:clamp(120px,24vh,240px);align-items:end;touch-action:pan-y}
 .keys button{height:var(--h);padding:0 0 10px;border-radius:12px;background:var(--accent);color:var(--on);display:grid;place-items:end center;transition:transform .12s,background-color .12s}
 .keys button:nth-child(even){background:var(--accent2);color:#120a12}
-.ribbon{position:relative;width:100%;height:96px;border-radius:48px;overflow:hidden;background:linear-gradient(90deg,var(--accent2),var(--accent));color:#120a12;display:grid;place-items:center;font-weight:700;touch-action:none;cursor:ew-resize;user-select:none;-webkit-user-select:none}
+.ribbon{position:relative;width:100%;height:96px;border-radius:48px;overflow:hidden;background:linear-gradient(90deg,var(--accent2),var(--accent));color:#120a12;display:grid;place-items:center;font-weight:700;touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none}
 .ribbon i{position:absolute;top:8px;bottom:8px;width:80px;left:calc(var(--x,50%)*.9 + 2%);margin-left:-20px;border-radius:40px;background:#fff;opacity:.5}.ribbon.on i{opacity:1}.ribbon span{position:relative;pointer-events:none}.ribbon.on span{opacity:0}
-.scream{min-height:108px;width:100%;max-width:480px;border-radius:54px;font-size:26px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.scream{min-height:108px;width:100%;max-width:480px;border-radius:54px;font-size:26px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .scream.hit{background:var(--ink);color:var(--bg)}
 .styles{display:grid;grid-template-rows:repeat(3,44px);grid-auto-flow:column;grid-auto-columns:max-content;gap:6px;justify-content:start;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--accent) transparent;padding:4px 4px 10px}
 .styles button{display:flex;align-items:center;gap:9px;padding:0 15px;border:0;border-radius:22px;background:color-mix(in srgb,var(--ink) 14%,transparent);font-weight:600}
@@ -56,10 +56,11 @@ article p{margin-top:12px;max-width:38em}
 .song{flex:1;display:flex;gap:4px}
 .song button{position:relative;flex:1;min-height:44px;padding:0 4px 8px;border:0;background:none;font-weight:600;font-size:16px;text-align:left}
 .song button::before,.song button::after{content:"";position:absolute;left:0;bottom:4px;height:6px;width:100%;border-radius:3px;background:var(--ink);opacity:.25}
-.song button::after{width:0;opacity:1;background:var(--accent)}.song [aria-current]::after{width:var(--at,0)}
+.song button::after{opacity:1;background:var(--accent);transform:scaleX(var(--done,0));transform-origin:left}
 .player label{font-weight:600;white-space:nowrap;font-size:16px}output{display:inline-block;min-width:5em}
 input[type=range]{width:130px;height:44px;accent-color:var(--accent);margin:0}
 
+.online{display:grid;grid-template-columns:minmax(0,1.6fr) auto;gap:24px 5vw;align-items:center;padding:clamp(48px,6vw,96px) var(--side)}.online p{margin-top:14px;max-width:38em}
 .views{background:linear-gradient(150deg,#7a1f45,var(--red) 60%);color:var(--ink);padding:clamp(56px,8vw,120px) var(--side);display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(36px,5vw,72px) clamp(24px,4vw,56px);transition:background-color .5s}
 .views h2,.install h2{grid-column:1/-1;font-size:clamp(34px,6.4vw,104px)}
 .views figure{display:flex;flex-direction:column;gap:20px}.views figcaption p{margin-top:6px}
@@ -75,6 +76,7 @@ input[type=range]{width:130px;height:44px;accent-color:var(--accent);margin:0}
 .get{display:flex;flex-wrap:wrap;gap:18px 32px;align-items:center}.get p{flex:1 1 300px;max-width:32em}
 .install .big{min-height:88px;padding-inline:44px;border-radius:44px;font-size:24px}
 .sends{margin-top:clamp(64px,9vw,130px)}.sends ul{list-style:none;padding:0;margin:clamp(28px,4vw,56px) 0 28px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px clamp(24px,3vw,44px)}.sends li p{margin-top:10px}.sends h3{color:var(--accent2);font-size:21px}
+.policy{max-width:820px;margin:auto;padding:120px 18px 80px}.policy h2{font-size:26px;margin:44px 0 12px}.policy ul{margin:0;padding-left:1.2em}.policy li{margin-bottom:10px}.policy h1+p{margin-top:16px}
 footer{background:var(--accent);color:var(--on);padding:clamp(30px,4vw,60px) var(--side) 28px;transition:background-color .5s}
 .letters{display:grid;grid-template-columns:1.25fr 1.2fr 1.15fr .45fr;height:clamp(130px,30vw,440px);align-items:end}
 .letters button{height:100%;border:0;background:none;padding:0;display:flex;align-items:flex-end;justify-content:center;overflow:visible}
@@ -84,11 +86,12 @@ footer p{display:flex;flex-wrap:wrap;gap:4px 28px;margin-top:28px;font-weight:60
 @media(max-width:900px){
   article{grid-template-columns:minmax(0,1fr);align-content:center}.play{justify-content:stretch}.play .big{flex:1}
   .pads button{height:16vh}.keys{height:17vh}.ribbon{height:12vh;border-radius:6vh}.scream{min-height:14vh;max-width:none}
-  .player label{display:none}.views{grid-template-columns:minmax(0,1fr)}.sends ul{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .player label{display:none}.views,.online{grid-template-columns:minmax(0,1fr)}.sends ul{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:600px){
+  #show{height:498vh;height:498svh}
   body{font-size:16px}article p{margin-top:8px}h1,h2{font-size:28px}
-  nav{gap:14px}nav a:nth-of-type(2),nav a:nth-of-type(4){display:none}#sound{padding:0 14px}
+  nav{gap:14px}nav a:nth-of-type(2),nav a:nth-of-type(3),nav a:nth-of-type(5){display:none}#sound{padding:0 14px}
   .big{min-height:58px;padding:8px 14px;font-size:17px}.play{gap:10px}.scream{font-size:21px}
   .play kbd,#styles~p{display:none}article:last-child p{display:none}article{gap:12px}.pads button{padding:10px;border-radius:16px;font-size:15px}.keys{gap:4px}
   .player{gap:10px;margin-top:12px}.song button{font-size:0;min-height:44px}.song [aria-current]{font-size:15px;flex:2.4}input[type=range]{width:76px}
