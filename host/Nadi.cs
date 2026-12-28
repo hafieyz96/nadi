@@ -354,6 +354,8 @@ class Shell:Form {
         if(c=="WorkerW"||c=="Progman")return clicked?Screen.FromPoint(Cursor.Position):null;
         return PASSING.Contains(c)?null:Screen.FromHandle(h);
     }
+    // The name of a screen's place for the lyrics. By where the screen is, because Windows can number the screens anew.
+    static string Spot(Screen s) {var r=s.Bounds;return "desktop "+r.Left+","+r.Top+" "+r.Width+"x"+r.Height;}
     // The lyrics go to the screen in use. Every screen keeps its own place for them, as the middle of the window.
     void Follow() {
         if(!set.follow||set.mode!="desktop"||moving||!Visible||Screen.AllScreens.Length<2)return;
@@ -362,10 +364,10 @@ class Shell:Form {
         var middle=new Point(Left+Width/2,Top+Height/2);
         var from=Screen.FromPoint(middle);
         if(from.DeviceName==to.DeviceName)return;
-        set.places["desktop "+from.DeviceName]=new[]{middle.X,middle.Y};
+        set.places[Spot(from)]=new[]{middle.X,middle.Y};
         Rectangle a=from.WorkingArea,b=to.WorkingArea;
         int[] at;
-        bool known=set.places.TryGetValue("desktop "+to.DeviceName,out at)&&at!=null&&at.Length==2&&b.Contains(at[0],at[1]);
+        bool known=set.places.TryGetValue(Spot(to),out at)&&at!=null&&at.Length==2&&b.Contains(at[0],at[1]);
         // A screen without a place gets the same spot in proportion.
         var spot=known?new Point(at[0],at[1]):new Point(b.Left+(int)((middle.X-a.Left)*(double)b.Width/a.Width),b.Top+(int)((middle.Y-a.Top)*(double)b.Height/a.Height));
         placing=true;
