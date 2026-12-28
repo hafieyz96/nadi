@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Nadi",
+  "version": "0.1.0",
+  "description": "Shows the live lyrics and visualizer of nadi.newra.app for the music tab where you click.",
+  "minimum_chrome_version": "137",
+  "icons": {"16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png"},
+  "action": {"default_title": "Show this music in Nadi", "default_icon": {"16": "icons/16.png", "32": "icons/32.png"}},
+  "background": {"service_worker": "background.js"},
+  "permissions": ["activeTab", "offscreen", "scripting", "storage", "tabCapture"],
+  "host_permissions": ["https://music.163.com/*", "https://www.youtube.com/*"],
+  "content_scripts": [{"matches": ["https://nadi.newra.app/live*"], "js": ["bridge.js"], "run_at": "document_start"}]
+}

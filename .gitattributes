@@ -4,3 +4,6 @@
 *.webp binary
 *.jpg binary
 *.woff2 binary
+*.wasm binary
+*.zip binary
+site/app/python/* -text

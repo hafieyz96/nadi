@@ -93,11 +93,26 @@ Expand-Archive build\wv2.zip build\nuget\wv2
 
 `site/` holds the website, meant for `nadi.newra.app`. It is plain HTML, CSS and JavaScript: put the folder on any web host with HTTPS. It asks GitHub for the newest release, so its version and download link follow by themselves.
 
-The picture on the page is Nadi itself: `python build_site.py` makes `site/stage.html` from `web/app.html` and `engine/Styles.txt`. Run it after a change to either. `site/music.js` makes the song, `site/site.js` tells the picture what plays, and `site/stage.js` receives it.
+The picture on the page is Nadi itself: `python build_site.py` (needs PyYAML) makes `site/stage.html` from `web/app.html` and `engine/Styles.txt`. Run it after a change to either. `site/music.js` makes the song, `site/site.js` tells the picture what plays, and `site/stage.js` receives it.
 
 Cloudflare serves it from the Worker `nadi`; `wrangler.jsonc` holds the settings. With this repository connected to that Worker (Workers Builds), every push to `main` puts the site live.
 
 To see it on your PC: `python -m http.server -d site`, then open `http://localhost:8000`.
+
+## Live view and browser extension
+
+`nadi.newra.app/live` is Nadi in a browser tab, for Chrome and Edge 137 or newer on a computer. It is the same program, not a copy: `build_site.py` puts `web/app.html` on the page and the Python engine in `site/app/engine.zip`, which runs in the browser with [Pyodide](https://pyodide.org) (`site/app/python/`). `web/live.py` replaces what a browser does in another way, and `web/ear.js` is `Spectrum.cs` and `Band.cs` in JavaScript.
+
+A web page cannot see what another tab plays, so the extension in `extension/` tells it: click its icon in the tab with the music. Without it, visitors can share the sound of a tab and get the visualizer without lyrics.
+
+| Part of the extension | What it does |
+|---|---|
+| `background.js` | Joins the other parts, and asks NetEase and YouTube, which do not answer web pages |
+| `player.js` | In the music tab: title, time and buttons of the player |
+| `listen.js` | Hears the music tab and sends 46 numbers per report, never the sound |
+| `bridge.js` | In the live view: passes messages to the page |
+
+To try it before it is in the Chrome Web Store: open `chrome://extensions`, turn on *Developer mode*, choose *Load unpacked* and pick the folder `extension`. When it is in the store, put its address in `STORE` in `site/app/live.js`.
 
 ## Licence
 

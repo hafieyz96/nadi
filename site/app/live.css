@@ -1,0 +1,22 @@
+@font-face{font-family:"Nadi Icons";src:url(../fonts/icons.woff2)}
+@font-face{font-family:Outfit;src:url(../fonts/outfit.woff2);font-weight:100 900}@font-face{font-family:Cinzel;src:url(../fonts/cinzel.woff2);font-weight:400 900}
+@font-face{font-family:Barlow;src:url(../fonts/barlow-300.woff2);font-weight:300}@font-face{font-family:Barlow;src:url(../fonts/barlow-800.woff2);font-weight:700 900}
+@font-face{font-family:Unbounded;src:url(../fonts/unbounded.woff2);font-weight:200 900}
+html,body{font-family:"Segoe UI",Outfit,sans-serif}body{background:#230b26!important}
+.connecting>canvas,.connecting>#head,.connecting>#dock,.connecting>#hello,.connecting>#tuning,.connecting>#sheet{visibility:hidden}
+#connect{position:absolute;inset:0;overflow:auto;display:none;background:#230b26;color:#fff4ec;font:18px/1.5 Outfit,"Segoe UI",sans-serif;user-select:text}
+.connecting #connect{display:grid;grid-template-rows:auto 1fr}
+#connect *{box-sizing:border-box}
+#connect .home{display:inline-flex;align-items:center;gap:10px;padding:14px max(4vw,18px);font:800 20px Unbounded,sans-serif;color:inherit;text-decoration:none;justify-self:start}
+#connect .in{align-self:center;width:min(100% - 36px,900px);margin:0 auto;padding:20px 0 10vh}
+#connect h1{margin:0;font:800 clamp(30px,5vw,64px)/1.05 Unbounded,Outfit,sans-serif;letter-spacing:-.03em;text-wrap:balance}
+#connect p{margin:16px 0 0;max-width:38em}#connect .note{font-weight:600;color:#ffae70}#connect .note:empty{display:none}
+#connect ol{margin:28px 0 0;padding:0;list-style:none;counter-reset:n;display:grid;gap:18px}
+#connect li{counter-increment:n;display:grid;grid-template-columns:44px 1fr;gap:16px;align-items:center}
+#connect li::before{content:counter(n);width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#ff6a48;color:#210a24;font-weight:700}
+#connect li img{height:28px;vertical-align:-7px}
+#connect a:not(.home){color:inherit;text-underline-offset:4px}
+#connect .big{display:inline-flex;align-items:center;min-height:64px;width:auto;margin-top:28px;padding:10px 30px;border-radius:32px;background:#ff6a48;color:#210a24;font:700 19px/1.15 Outfit,sans-serif;text-decoration:none}
+#connect .big:hover{background:#ffae70}#connect .big+.big{margin-left:12px}
+#connect section{margin-top:36px;padding-top:24px;border-top:1px solid #fff4ec33}#connect section p:first-child{margin:0}
+#connect :focus-visible{outline:3px solid #fff4ec;outline-offset:3px}#connect [hidden]{display:none!important}

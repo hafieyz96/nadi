@@ -60,6 +60,7 @@ article p{margin-top:12px;max-width:38em}
 .player label{font-weight:600;white-space:nowrap;font-size:16px}output{display:inline-block;min-width:5em}
 input[type=range]{width:130px;height:44px;accent-color:var(--accent);margin:0}
 
+.online{display:grid;grid-template-columns:minmax(0,1.6fr) auto;gap:24px 5vw;align-items:center;padding:clamp(48px,6vw,96px) var(--side)}.online p{margin-top:14px;max-width:38em}
 .views{background:linear-gradient(150deg,#7a1f45,var(--red) 60%);color:var(--ink);padding:clamp(56px,8vw,120px) var(--side);display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(36px,5vw,72px) clamp(24px,4vw,56px);transition:background-color .5s}
 .views h2,.install h2{grid-column:1/-1;font-size:clamp(34px,6.4vw,104px)}
 .views figure{display:flex;flex-direction:column;gap:20px}.views figcaption p{margin-top:6px}
@@ -85,12 +86,12 @@ footer p{display:flex;flex-wrap:wrap;gap:4px 28px;margin-top:28px;font-weight:60
 @media(max-width:900px){
   article{grid-template-columns:minmax(0,1fr);align-content:center}.play{justify-content:stretch}.play .big{flex:1}
   .pads button{height:16vh}.keys{height:17vh}.ribbon{height:12vh;border-radius:6vh}.scream{min-height:14vh;max-width:none}
-  .player label{display:none}.views{grid-template-columns:minmax(0,1fr)}.sends ul{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .player label{display:none}.views,.online{grid-template-columns:minmax(0,1fr)}.sends ul{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:600px){
   #show{height:498vh;height:498svh}
   body{font-size:16px}article p{margin-top:8px}h1,h2{font-size:28px}
-  nav{gap:14px}nav a:nth-of-type(2),nav a:nth-of-type(4){display:none}#sound{padding:0 14px}
+  nav{gap:14px}nav a:nth-of-type(2),nav a:nth-of-type(3),nav a:nth-of-type(5){display:none}#sound{padding:0 14px}
   .big{min-height:58px;padding:8px 14px;font-size:17px}.play{gap:10px}.scream{font-size:21px}
   .play kbd,#styles~p{display:none}article:last-child p{display:none}article{gap:12px}.pads button{padding:10px;border-radius:16px;font-size:15px}.keys{gap:4px}
   .player{gap:10px;margin-top:12px}.song button{font-size:0;min-height:44px}.song [aria-current]{font-size:15px;flex:2.4}input[type=range]{width:76px}
