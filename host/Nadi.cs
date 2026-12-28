@@ -41,6 +41,26 @@ static class Win {
     [DllImport("user32")] public static extern IntPtr SendMessage(IntPtr h,int m,IntPtr w,IntPtr l);
 }
 
+// The copy from the Microsoft Store. Windows gives it its own data folder and its own way to start with Windows.
+static class Store {
+    [DllImport("kernel32",CharSet=CharSet.Unicode)] static extern int GetCurrentPackageFullName(ref int length,StringBuilder name);
+    public static readonly bool Inside=Look();
+    static bool Look() {int n=0;return GetCurrentPackageFullName(ref n,null)!=15700;} // 15700: this program is not in a package.
+    // The real path, so that Explorer finds the lyrics folder too.
+    public static string Data() {return Windows.Storage.ApplicationData.Current.LocalFolder.Path;}
+    static Windows.ApplicationModel.StartupTask Task_() {return Task.Run(()=>Media.Done(Windows.ApplicationModel.StartupTask.GetAsync("Nadi"))).Result;}
+    static bool On(Windows.ApplicationModel.StartupTaskState s) {return s==Windows.ApplicationModel.StartupTaskState.Enabled||s.ToString()=="EnabledByPolicy";}
+    public static bool Starts() {try{return On(Task_().State);}catch(Exception){return false;}}
+    public static void Autostart() {
+        try {
+            var task=Task_();
+            if(On(task.State)){task.Disable();return;}
+            // Once turned off in Windows itself, only Windows can turn it on again.
+            if(!On(Task.Run(()=>Media.Done(task.RequestEnableAsync())).Result))Process.Start("ms-settings:startupapps");
+        } catch(Exception x) {MessageBox.Show("Windows did not change this.\n\n"+x.Message,"Nadi");}
+    }
+}
+
 // Every browser on this PC, as Windows itself lists them: no browser has to be known by name.
 static class Browsers {
     static Dictionary<string,string> names=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
@@ -92,7 +112,7 @@ class Media {
     // Some players tell their new position only seconds after a jump. Until then the asked position counts.
     double jumped;DateTimeOffset jumpedAt;string jumpedIn;
     readonly Dictionary<string,DateTime> since=new Dictionary<string,DateTime>();
-    static Task<T> Done<T>(Windows.Foundation.IAsyncOperation<T> op) {
+    public static Task<T> Done<T>(Windows.Foundation.IAsyncOperation<T> op) {
         var t=new TaskCompletionSource<T>();
         op.Completed=(o,state)=>{try{t.TrySetResult(o.GetResults());}catch(Exception x){t.TrySetException(x);}};
         return t.Task;
@@ -366,8 +386,9 @@ class Shell:Form {
         var middle=new Point(Left+Width/2,Top+Height/2);var size=Wanted(Win.GetDpiForWindow(Handle)/96.0);
         Bounds=new Rectangle(middle.X-size.Width/2,middle.Y-size.Height/2,size.Width,size.Height);Save();
     }
-    static bool Starts() {using(var k=Registry.CurrentUser.OpenSubKey(RUN))return k!=null&&k.GetValue("Nadi")!=null;}
+    static bool Starts() {if(Store.Inside)return Store.Starts();using(var k=Registry.CurrentUser.OpenSubKey(RUN))return k!=null&&k.GetValue("Nadi")!=null;}
     static void Autostart() {
+        if(Store.Inside){Store.Autostart();return;}
         using(var k=Registry.CurrentUser.CreateSubKey(RUN))
             if(k.GetValue("Nadi")!=null)k.DeleteValue("Nadi");else k.SetValue("Nadi","\""+Application.ExecutablePath+"\"");
     }
@@ -451,7 +472,7 @@ class Shell:Form {
     [STAThread] static void Main(string[] args) {
         if(args.Length==1&&args[0]=="--uninstall"){Uninstall();return;}
         bool first;
-        string data=Environment.GetEnvironmentVariable("NADI_DATA")??Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)+@"\NadiApp";
+        string data=Environment.GetEnvironmentVariable("NADI_DATA")??(Store.Inside?Store.Data():null)??Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)+@"\NadiApp";
         // One Nadi for each data folder.
         string id="Nadi-"+data.ToLowerInvariant().Replace('\\','/');
         wake=Win.RegisterWindowMessage(id);

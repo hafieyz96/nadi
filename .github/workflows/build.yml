@@ -1,0 +1,49 @@
+name: Build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Get the build tools
+        run: |
+          python -m venv build\venv
+          build\venv\Scripts\pip install -r requirements.txt
+          Invoke-WebRequest https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.4402.50 -OutFile build\wv2.zip
+          Expand-Archive build\wv2.zip build\nuget\wv2
+      - name: Build
+        run: .\build.ps1
+      - name: Test the engine
+        run: build\venv\Scripts\python tests\check.py
+      - name: Pack for the Microsoft Store
+        run: .\store\pack.ps1
+      - name: Install and start the package
+        run: .\store\try.ps1
+      - name: Windows App Certification Kit
+        continue-on-error: true
+        run: |
+          $kit="${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+          & $kit reset
+          & $kit test -appxpackagepath "$PWD\dist\Nadi.msix" -reportoutputpath "$PWD\build\certification.xml"
+          ([xml](Get-Content build\certification.xml)).SelectNodes('//TEST')|ForEach-Object {"$($_.RESULT.InnerText)  $($_.NAME)"}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Nadi
+          path: |
+            dist/NadiSetup.exe
+            dist/Nadi.msix
+            build/screen.png
+            build/certification.xml
