@@ -10,12 +10,10 @@ from http.client import HTTPException
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request,urlopen
-from catalog import canonical
+from catalog import MIX,canonical
 
 LONG=600 # Seconds. A shorter video is one song, or too little to look for.
-# Only a title that speaks of music is ever sent, so that other videos stay private.
-MIX=re.compile(r'(?i)\b(?:songs?|lagu2?|music|mu[sz]ik|mix(?:tape)?|megamix|playlists?|hits|albums?|medley|non[- ]?stop|[ck]ompila(?:tion|si)|best of|'
-    r'greatest|ballads?|anthems?|dj set|ost|soundtracks?|lirik|lyrics?|nasyid|dangdut|rock|punk|pop|jazz|hip[- ]?hop|r&b|lo-?fi|reggae|jiwang|balada)\b')
+# Only a title that speaks of music (MIX) is ever sent, so that other videos stay private.
 # These are other recordings than the ones that lyrics are timed for.
 OTHER=re.compile(r'(?i)\b(?:live|concert|konsert|covers?|instrumental|instrumen|piano|nightcore|sped|slowed)\b')
 STAMP=re.compile(r'(?<![\d:.])(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?![\d:])')

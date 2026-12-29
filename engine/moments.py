@@ -16,7 +16,7 @@ class Moments:
     def reset(self):
         self.at=self.first=None;self.voice=deque(maxlen=5);self.past=deque() # (time, voice) of the last half minute, ten per second
         self.cry=self.solo=self.bend=self.clear=0.;self.note=.5;self.top=0.;self.since=None;self.dip=0.;self.ripe=False;self.home=None
-        self.tones=deque(maxlen=3);self.tone=None;self.began=0.;self.free=0.;self.low=self.high=None;self.steady=0.
+        self.tones=deque(maxlen=3);self.tone=None;self.began=0.;self.free=0.;self.low=self.high=None;self.sung=None;self.heard=0.;self.steady=0.
     def range(self,now,loud):
         """The usual level of the middle without and with a voice, in decibels."""
         # A long scream must not become what is usual, or it would end by itself.
@@ -54,6 +54,8 @@ class Moments:
         # Held: loud like a voice, and no dip since it began.
         wide=self.high-self.low if self.low is not None else 0
         sung=wide>5 and loud>self.low+.55*wide
+        self.sung=loud>self.low+.45*wide if wide>5 else None # None when the music hides it
+        if self.sung is not False:self.heard=now
         self.top=max(loud,self.top-step*3) if self.since is not None else loud
         if sung and loud>self.top-6:
             if self.since is None:self.since=now;self.top=loud

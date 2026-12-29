@@ -20,7 +20,7 @@ Nadi hears the kick, the snare and the moment the band comes in. In heavy songs 
 
 ## Screams and solos
 
-Nadi also hears when a voice holds a long scream or note, and when an instrument plays a solo. A held word comes to the front alone, and its letters stretch for as long as the voice lasts. In a solo a light flies in front of the camera: it rises and falls with the notes, and a note that is held opens it up. *Animation: Reduced* turns the scream off, *Visualizer: Off* the solo.
+Nadi also hears when a voice holds a long scream or note, and when an instrument plays a solo. A held word comes to the front alone, and its letters stretch for as long as the voice lasts. In a solo a light flies in front of the camera: it rises and falls with the notes, and a note that is held opens it up. In a sad or soft song the word only grows; it trembles and shakes the picture when the level of the animation is Medium or higher. *Animation: Lowest* turns the scream off, *Visualizer: Off* the solo.
 
 ## When nothing plays
 
@@ -35,6 +35,8 @@ Nadi hears the finished mix, not each instrument alone, so it guesses. In tests 
 ## Timing of the lyrics
 
 Nadi listens for the voice and moves the lyrics when they are half a second or more off. The first time this takes about one to two minutes of a song; after that the song starts right. It only does so when it is sure: in a test with ten songs it was sure for five, and left the others as they were. − and + always win. Click the time between them for Auto.
+
+A music video is often longer than the song: a story before the music, or a scene in the middle. Nadi then listens for where the song is, and shows no lyrics before it knows: usually after the first lines, and the next time from the start. In tests with five such videos the lyrics came in at the right place, one of them with a doubt of a second. A line leaves the screen when its words are done and the voice is gone. In dense music a guitar can pass for a voice, so a line stays four seconds at most.
 
 ## One video, many songs
 
@@ -52,7 +54,7 @@ Nadi draws its own window with WebView2, a Windows component that is part of Win
 
 The artist and title of the song go to [LRCLIB](https://lrclib.net), and to NetEase Cloud Music when LRCLIB has no timed lyrics. The artist goes to [MusicBrainz](https://musicbrainz.org) to choose a style. For a video of ten minutes or more whose title speaks of music, the title and channel go to YouTube to find its song list, and the names in that list are looked up like any other song. Turn this off with *Find lyrics online*. Nadi listens to how loud the PC is in 24 ranges of notes and in the middle of the stereo picture, to the pitch of the leading tone, and to the hits and notes of the instruments, and saves no sound.
 
-Browser videos whose title has no artist are looked up only when something says that they are music.
+Browser videos whose title has no artist are looked up only when something says that they are music. Films and series, on Netflix and the like or as a video of 40 minutes or more that does not speak of music, are never looked up, and Nadi does not show their names.
 
 ## Your own lyrics
 
@@ -60,7 +62,7 @@ Right-click the icon near the clock, choose *Folder for my own lyrics*, and put 
 
 ## Limits
 
-- Windows does not tell which video plays, so a spoken intro or an ad inside a music video is not skipped. Nadi finds small shifts by itself. For the rest, use − and +.
+- Windows does not tell which video plays, so Nadi has to find a spoken intro or a scene by listening. When it is wrong, use − and +.
 - A player must tell Windows the length and position of the song. Chrome and Edge do. Firefox and other browsers have the same feature, but they were not tested with Nadi.
 
 ## Build

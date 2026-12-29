@@ -4,7 +4,7 @@ from pathlib import Path
 os.environ['NADI_DATA']=tempfile.mkdtemp(prefix='nadi-test-')
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'engine'))
 from unittest.mock import patch
-import catalog,engine,kinetic,media,setlist,sound,voice
+import catalog,engine,follow,kinetic,media,setlist,sound,voice
 from moments import Moments
 from band import Band,FIELDS
 from director import HARD,Director
@@ -304,6 +304,81 @@ class Voice(unittest.TestCase):
             text,_=sung(0,seed);r=random.Random(seed);_,other=sung(0,seed+50)
             for loud in (lambda at:600+r.gauss(0,80)+100*(at%.5<.1)),other:
                 p=panel(text);d=media.convert(said(pos=1));p.frame(d,999);self.play(p,loud);self.assertEqual(p.delay(d),0,seed)
+
+class LongVideo(unittest.TestCase):
+    """A video that is longer than the song."""
+    def play(self,text,loud,extra,every=lambda at:150,until=175,step=.05):
+        f=follow.Follower(Lyrics(text),extra);seen=[]
+        for i in range(int(until/step)):at=i*step;f.hear(at,loud(at),every(at));seen.append((at,f.shift(at)))
+        return f,seen
+    def test_story_first(self):
+        """Nothing is shown before Nadi knows where the song is. Then it is right, also when not all that is extra comes first."""
+        for late,seed in (20,4),(16,7):
+            text,_=sung(0,seed);_,loud=sung(late,seed)
+            f,seen=self.play(text,lambda at:loud(at) if at>=late else 400,20,lambda at:150 if at>=late else 20)
+            first=next(at for at,s in seen if s is not None);self.assertTrue(late+6<first<late+45,first)
+            self.assertTrue(all(abs(s-late)<.5 for _,s in seen if s is not None),{s for _,s in seen});self.assertTrue(f.result())
+    def test_scene_in_the_middle(self):
+        text,_=sung(0);_,early=sung(10);_,late=sung(35)
+        f,seen=self.play(text,lambda at:early(at) if at<90 else 420 if at<115 else late(at),35,lambda at:20 if at<10 or 90<=at<115 else 150)
+        self.assertAlmostEqual(dict((round(a,2),s) for a,s in seen)[80.],10,delta=.5);self.assertAlmostEqual(seen[-1][1],35,delta=.5)
+        (a,x),(b,y)=f.result();self.assertEqual(a,0);self.assertAlmostEqual(b/1000,115,delta=2);self.assertAlmostEqual((y-x)/1000,25,delta=.6)
+    def test_frames(self):
+        """No line during the story, the right one after it, and at once the next time. − and + still win."""
+        self.addCleanup(lambda:(engine.DATA/'preferences.json').unlink(missing_ok=True))
+        text,_=sung(0);_,loud=sung(20);p=panel('[made:200]\n'+text);p.prefs.clear();made=lambda at:media.convert(said(pos=at,duration=220,stamp=time.time()*1000));shown=[]
+        for i in range(int(110/.05)):
+            at=i*.05;now=1000+at;level=150 if at>=20 else 20
+            p.spectrum.levels=lambda now:[level]*24;p.spectrum.voice=(now-.001,int(loud(at) if at>=20 else 400));shown.append((at,p.frame(made(at),now)['row'][10]))
+        self.assertFalse([at for at,m in shown if at<26 and m!='BREAK']);self.assertTrue([at for at,m in shown if at<70 and m=='LINE'])
+        self.assertAlmostEqual(p.delay(made(100))/1000,20,delta=.5)
+        q=panel('[made:200]\n'+text);q.frame(made(1),1);self.assertAlmostEqual(q.delay(made(1))/1000,20,delta=.5)
+        found=q.delay(made(1));q.command('plus',made(1));self.assertEqual(q.delay(made(1)),found+100)
+        q.command('reset',made(1));self.assertEqual(q.delay(made(1)),found);q.command('reset',made(1));q.frame(made(1),2);self.assertIsNone(q.place(made(1),1))
+    def test_recording(self):
+        """Lyrics of the album that someone saved under the length of the video are recognised, and so is a video that nobody has timed."""
+        lrc=lambda shift:'\n'.join('[00:%02d.00]line %d'%(10+i*4+shift,i) for i in range(8))
+        row=lambda n,l,shift=0:dict(id=n,artistName='Band',trackName='Song',duration=l,syncedLyrics=lrc(shift),hasSyncedLyrics=True)
+        album=[row(i,200) for i in range(1,4)];made=lambda rows,text='':catalog.recording('Band','Song',260,rows,'',text)
+        self.assertEqual(made(album),200);self.assertEqual(made([*album,row(9,260)],lrc(0)),200)
+        self.assertEqual(made([*album,row(9,260,11)],lrc(11)),0);self.assertEqual(made([row(1,100)]),0);self.assertEqual(made([row(1,300)]),0)
+        f=engine.DATA/'Lyrics'/'x.lrc'
+        with patch.object(catalog,'fetch',lambda url,*a:album if 'lrclib' in url else {}):self.assertEqual(catalog.lookup('Band','Song',260,f),'Lyrics saved')
+        l=Lyrics(f.read_text(encoding='utf-8'));self.assertEqual((l.made,l.edition,l.artist),(200,catalog.EDITION,'Band'));f.unlink()
+
+class LineEnds(unittest.TestCase):
+    TEXT='[00:10.00]One two three\n[00:30.00]Four five six\n[00:33.00]Seven eight nine'
+    def shown(self,voice):
+        p=panel(self.TEXT);out=[]
+        for i in range(int(48/.05)):
+            at=i*.05;now=100+at;loud=voice(at);p.spectrum.lead=None if loud is None else (now-.001,loud,0,30)
+            r=p.frame(media.convert(said(pos=at,stamp=time.time()*1000)),now)['row'];out.append((at,r[3] if r[10]=='LINE' else ''))
+        return lambda text:[at for at,t in out if t==text]
+    def test_leaves(self):
+        """A line goes when its words are done, sooner when no voice is heard, and the last one too."""
+        sings=lambda *spans,word=.35:lambda at:800 if any(a<=at<b for a,b in spans) and at%.5<word or at<8 and at%2<1 else 620
+        s=self.shown(sings((10,13),(30,36)));a=s('One two three');self.assertTrue(12<a[-1]<14.5,a[-1]);self.assertGreater(s('Four five six')[-1],32.8);self.assertLess(s('Seven eight nine')[-1],37.5)
+        self.assertLess(self.shown(lambda at:None)('One two three')[-1],16) # Nadi hears nothing on this PC
+        self.assertTrue(14.5<self.shown(sings((10,28),word=9))('One two three')[-1]<31) # A long note
+    def test_waits(self):
+        """After a rest the first words come with the voice, and at last without it."""
+        sings=lambda *spans:lambda at:800 if any(a<=at<b for a,b in spans) or at<8 and at%2<1 else 620
+        self.assertAlmostEqual(self.shown(sings((10.9,14)))('One two three')[0],11,delta=.15)
+        self.assertAlmostEqual(self.shown(sings((14,15)))('One two three')[0],11.4,delta=.2)
+    def test_word_times(self):
+        """Without word times the words spread over the line as people sing, and do not all come at the start."""
+        c=Lyrics('[00:10.00]One extraordinary two\n[00:20.00]').cues[0];t=kinetic.starts(c,kinetic.arrange(0,c.text))
+        self.assertEqual(t[0],10);self.assertGreater(t[2]-t[1],2*(t[1]-t[0]));self.assertTrue(12.5<t[2]<18)
+
+class Films(unittest.TestCase):
+    def test_no_name(self):
+        """The names of films and series are not shown and not looked up. Music is never taken for one."""
+        film=lambda **k:media.convert(said(**dict(dict(app='Chrome',title='Netflix',artist='netflix.com',duration=6000),**k)))
+        for k in ({},dict(title='Some Film | Netflix',artist=''),dict(browser='Netflix',title='S1:E2 Pilot',artist=''),dict(title='Prime Video: Some Film',artist=''),dict(title='Some Film (1999) Full Movie',artist='A Channel'),dict(app='4DF9E0F8.Netflix_mcm4njqhnhss8!Netflix.App',title='Some Film',artist='')):
+            d=film(**k);self.assertTrue(d['film'],k);p=panel(None);p.catalog.status=lambda *a:self.fail(a);p.genres.get=lambda a,now:self.fail(a) if a else {}
+            f=p.frame(d,100);self.assertEqual((f['row'][0],f['row'][1],f['row'][2],f['track'],f['artist'],f['row'][38+7]),('','','','','',0),k)
+            self.assertNotRegex(json.dumps(f),r'(?i)netflix|some film|pilot')
+        for k in (dict(title='Best Rock Songs Playlist',artist='A Channel'),dict(title='Band - Song',artist='BandVEVO',duration=200),dict(app='Spotify.exe',title='Netflix',artist='Band',album='X',duration=200),dict(title='Maximum - Song (Official Video)',artist='X',duration=200)):self.assertFalse(film(**k)['film'],k)
 
 class Compilation(unittest.TestCase):
     TEXT='Enjoy!\n00:00 01. First Song - Band\n03:20 02. 99 Problems\n[00:06:40] - 03. Third - Singer\nMail: a@b.c'

@@ -49,6 +49,9 @@ SPLIT=re.compile(r'[|()\[\]{}"“”‘:/•]|\s[-–—~]+|[-–—~]+\s|(?<!\w
 
 SONG=re.compile(r'(?i)\b(?:lirik|lyrics?|official|rasmi|m/?v|lagu|ost|karaoke|music video|muzik)\b')
 
+MIX=re.compile(r'(?i)\b(?:songs?|lagu2?|music|mu[sz]ik|mix(?:tape)?|megamix|playlists?|hits|albums?|medley|non[- ]?stop|[ck]ompila(?:tion|si)|best of|'
+    r'greatest|ballads?|anthems?|dj set|ost|soundtracks?|lirik|lyrics?|nasyid|dangdut|rock|punk|pop|jazz|hip[- ]?hop|r&b|lo-?fi|reggae|jiwang|balada)\b')
+
 def words(text):return canonical(re.sub(r"(?<=\w)['’`](?=\w)",'',text)).split()
 def person(name):
     out=[w for w in words(name) if w not in HONORIFIC] or words(name)
@@ -194,6 +197,28 @@ def choose(artist,title,duration,records,video='',slack=2):
     best=min(options,key=lambda o:(abs(o[2]-middle)>1,o[0],abs(o[2]-middle),o[1]))
     return best[3],best[1],rows[best[4]]['artistName']
 
+EXTRA=8,.5 # Seconds that a video must be longer than the recording to count as a longer cut of it, and the part of it that may be extra.
+def recording(artist,title,duration,records,video='',text=''):
+    """The length of the recording that these lyrics are timed for, or 0 when they fit the video as far as anyone can tell.
+    People save the lyrics of the album under the length of the music video. The same times under another length give that away.
+    Without text: the length of the shorter recording that most uploads of this song have."""
+    starts=lambda t:[c.start for c in Lyrics(t).cues if c.text]
+    mine=starts(text) if text else [];seen=set();lengths=[]
+    for row in records:
+        if not isinstance(row,dict) or not all(isinstance(row.get(k),str) for k in ('artistName','trackName')):continue
+        if type(row.get('duration')) not in (int,float) or row.get('id') in seen or not same(video or (artist+' - '+title if artist else title),row['artistName'],row['trackName']):continue
+        seen.add(row.get('id'));its=timed(row)
+        if not its:continue
+        if mine:
+            its=starts(its)
+            # A second apart is still the same: several people timed the same song.
+            if not its or abs(its[0]-mine[0])>1.2 or abs(its[-1]-mine[-1])>3 and sum(any(abs(a-b)<=1.2 for b in its) for a in mine)<.8*len(mine):continue
+        lengths.append(round(row['duration']))
+    if not lengths:return 0
+    fits=sum(abs(n-duration)<=NEAR for n in lengths);short=[n for n in lengths if EXTRA[0]<duration-n<=duration*EXTRA[1]]
+    if not short or mine and len(short)<=fits:return 0
+    return max(sorted(set(short)),key=lambda n:sum(abs(n-m)<=1 for m in short))
+
 # A line such as "composer : name" in Chinese at the top of a NetEase file.
 CREDIT=re.compile(r'(?m)^\[[\d:.]+\]\s*[\u4e00-\u9fff][^:：\n]{0,14}[:：].*\n?')
 def netease(artist,title,duration,video,text):
@@ -212,6 +237,7 @@ def netease(artist,title,duration,video,text):
         if isinstance(lyric,str):found.append(dict(row,syncedLyrics=CREDIT.sub('',lyric)))
     return found
 
+EDITION=2 # Goes up when Nadi learns to choose better. Lyrics that an older one saved are looked up once more.
 NEAR=8 # Seconds. Such a version is still used when nothing fits better, with a note that it may be off.
 def questions(artist,title,text):
     """LRCLIB searches from exact to free. It answers with 20 songs at most, so the wording matters."""
@@ -274,9 +300,15 @@ def lookup(artist,title,duration,target=None,video='',raw='',hint=None):
             except (ValueError,OSError,HTTPException):pass # An extra. LRCLIB has already answered.
             best,used=pick(data)
             if not best:best,used=pick(data,NEAR)
+        made=recording(artist,title,song,data,text,best[0] if best else '')
+        if made:
+            whole=choose(artist,title,made,data,text)
+            if whole:best=whole;used=[]
+            elif not best:made=0
         if best:
             lyric,delta,singer=best
-            head='[ar:%s]\n'%re.sub(r'[\[\]\n]',' ',singer)+('[near:%.0f]\n'%delta if delta>2 else '')
+            # follow.py finds where the recording is in a longer video.
+            head='[nadi:%d]\n[ar:%s]\n'%(EDITION,re.sub(r'[\[\]\n]',' ',singer))+('[made:%d]\n'%made if made else '[near:%.0f]\n'%delta if delta>2 else '')
             lyric=head+''.join('[cut:%.3f-%.3f]\n'%cut for cut in used)+lyric
             if cuts is None:target=target.with_suffix('.unchecked.lrc')
             target.parent.mkdir(exist_ok=True)
@@ -334,7 +366,7 @@ class Catalog:
             self.pending=None
             if delay:self.retry=now+max(10,delay)
             # A saved file speaks for itself. If it is deleted later, look it up again.
-            if not self.find(done):
+            if message!='Lyrics saved' or not self.find(done):
                 self.cache[done]=(now+(max(delay,10) if delay else 21600),message)
             if len(self.cache)>128:self.cache.pop(next(iter(self.cache)))
         if key!=self.current:
