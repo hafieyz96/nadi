@@ -90,6 +90,8 @@ class Lyrics:
         self.cuts=sorted((float(a),float(b)) for a,b in re.findall(r'\[cut:([\d.]+)-([\d.]+)\]',raw))
         found=re.search(r'(?m)^\[ar:([^\]\n]+)\]',raw);self.artist=found[1].strip() if found else ''
         found=re.search(r'(?m)^\[near:(\d+)\]',raw);self.near=int(found[1]) if found else 0
+        found=re.search(r'(?m)^\[made:(\d+)\]',raw);self.made=int(found[1]) if found else 0 # Length of the recording, when the video is longer
+        found=re.search(r'(?m)^\[nadi:(\d+)\]',raw);self.edition=int(found[1]) if found else 0
         self.plain=[]
         if not cues:
             self.plain=[clean(l) for l in lines if clean(l) and not l.startswith('[')]

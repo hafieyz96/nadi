@@ -15,13 +15,13 @@ def smooth(x,s):
     side=int(3*s+.5);k=[exp(-.5*(i/s)**2) for i in range(-side,side+1)];t=sum(k);k=[v/t for v in k]
     x=[x[0]]*side+list(x)+[x[-1]]*side
     return [sumprod(k,x[i:i+len(k)]) for i in range(len(x)-len(k)+1)]
-def level(x,heard,wide=60):
+def level(x,heard,wide=60,ahead=None):
     """x without its slow changes, so that a loud chorus does not count as one long voice. 0 where nothing was heard."""
     a,n=[0.],[0]
     for v,h in zip(x,heard):a.append(a[-1]+v*h);n.append(n[-1]+h)
     end=len(x);out=[]
     for i,(v,h) in enumerate(zip(x,heard)):
-        lo,hi=max(0,i-wide),min(end,i+wide)
+        lo,hi=max(0,i-wide),min(end,i+(wide if ahead is None else ahead))
         out.append(v-(a[hi]-a[lo])/(n[hi]-n[lo]) if h else 0.)
     return out
 def words(lyrics,slots):

@@ -1,6 +1,6 @@
 """Turns what Windows says about the playing media into what the rest of Nadi works with."""
 import base64, hashlib, re, unicodedata
-from catalog import SONG, canonical
+from catalog import MIX, SONG, canonical
 
 # The window names the browsers that Windows lists. These are the ones from the Store and portable copies, which are not on that list.
 BROWSER=re.compile(r'(?i)edge|chrom|firefox|mozilla|brave|opera|vivaldi|thebrowsercompany|librewolf|waterfox|floorp|thorium|duckduckgo|yandex|maxthon|palemoon|seamonkey|browser|308046B0AF4A39CB')
@@ -9,6 +9,15 @@ NAMES=(('msedge','Edge'),('edge','Edge'),('chrome','Chrome'),('firefox','Firefox
 # "- Remastered 2011" and the like name the same recording.
 EDITION=re.compile(r'(?i)\s+-\s+(?:(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+(?:version|\d{4}))*|(?:single|album|original|mono|stereo)\s+(?:version|mix)|bonus track)\s*$')
 OWNER=re.compile(r'(?i)(?:\s+-\s+topic|(?<=\w)vevo)$')
+
+# Films and series are nobody's business: their names are not shown and not looked up.
+CINEMA=re.compile(r'(?i)netflix|disney ?(?:\+|plus)|prime ?video|hotstar|\bhbo\b|\bhulu\b|\bviu\b|\biq(?:iyi|\.com)?$|\biqiyi|\bwetv\b|crunchyroll|\btonton\b|astro ?go|\bsooka\b|paramount ?(?:\+|plus)|peacock ?tv|tv\.apple|apple ?tv|\bmubi\b|\bvidio\b|\bplex\b|zunevideo')
+LONG=40*60 # Seconds. A video of this length that does not speak of music is a film or a talk.
+def film(app,browser,title,artist,album,duration):
+    """browser: the extension puts the name of the site here. Where a page tells no artist, browsers put its address there."""
+    if any(CINEMA.search(x) for x in (app,browser)) or not album and re.fullmatch(r'[\w-]+(?:\.[\w-]+)+',artist) and CINEMA.search(artist):return True
+    if re.fullmatch(r'(?i)netflix|(?:.+\s[|–—-]\s|)(?:netflix(?:\s.*)?|disney\+.*|prime video|viu|iq\.com|hbo max|max)|prime video:.*',title) and not album:return True
+    return duration>=LONG and not album and not MIX.search(title) and not SONG.search(title)
 
 def app_name(app):
     low=app.casefold()
@@ -43,6 +52,8 @@ def convert(m,known=lambda name:False):
     if not title:return None
     duration=number(m.get('duration'),86400)
     key=base64.urlsafe_b64encode(hashlib.sha256(title.casefold().encode()).digest())[:11].decode()
-    return dict(video=key,title=title,name=re.sub(r'\s+-\s+YouTube(?: Music)?$','',flat(m.get('title'))),channel=flat(m.get('artist')),web=bool(browser or BROWSER.search(app)),app=browser.removeprefix('Microsoft ').removeprefix('Google ').removeprefix('Mozilla ') or app_name(app),ad=False,running=bool(m.get('playing')),paused=not m.get('playing'),
+    seen=film(app,browser,flat(m.get('title')),flat(m.get('artist')),flat(m.get('album')),duration)
+    if seen:title=''
+    return dict(film=seen,video=key,title=title,name='' if seen else re.sub(r'\s+-\s+YouTube(?: Music)?$','',flat(m.get('title'))),channel=flat(m.get('artist')),web=bool(browser or BROWSER.search(app)),app='' if seen else browser.removeprefix('Microsoft ').removeprefix('Google ').removeprefix('Mozilla ') or app_name(app),ad=False,running=bool(m.get('playing')),paused=not m.get('playing'),
         pos=min(number(m.get('pos')),duration or 1e9),duration=duration,rate=min(16,number(m.get('rate'))) or 1.,stamp=number(m.get('stamp')),
         seek=bool(m.get('seek')) and duration>0)

@@ -4,15 +4,16 @@ import base64,bisect,hashlib,json,os,re,sys,threading,time,traceback
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from lyrics import Lyrics,decode
-from catalog import Catalog,bare,canonical,credits
+from catalog import EDITION,Catalog,bare,canonical,credits
 from spectrum import Spectrum
 from beat import Beat
-from kinetic import LEAD,MOVES,STYLES,Styles,headline,pack
+from kinetic import LEAD,MOVES,STYLES,Styles,headline,lasts,pack
 from director import FAMILY,LEVELS,STRENGTH,Director,Level,Loudness,Melody,Switches
 from genre import Genres,Mood
 from media import convert
 from sound import KNOBS,Force,Hits,Shape,heaviness,speeds,turn
 from voice import LEAST,Voice
+from follow import Follower
 from moments import Moments
 from band import Band
 from setlist import Setlists
@@ -161,13 +162,15 @@ def order(**what):
     """An order for the player, which the window gives to Windows."""
     print(json.dumps(what),flush=True)
 
+WAIT=1.5 # Seconds that the first words after a rest wait for the voice, at most.
+STAY=4 # Seconds that a line stays after its last word while something like a voice is heard. Guitars can sound like one.
 TITLE=6 # Seconds a title stays, on stage or below the first lines.
 SOUND=40 # Level of the loudest band that counts as sound from the PC.
 SHORTEST=45 # Seconds. Ads and clips below this are not looked up.
 class Panel:
     def __init__(self):
         self.library=Library();self.catalog=Catalog(DATA/'Lyrics');self.setlists=Setlists(DATA/'Setlists')
-        self.spectrum=Spectrum();self.beat=Beat();self.hits=Hits();self.shape=Shape();self.heavy=.35;self.weighed=0;self.force=Force();self.degree=Level();self.power=.35;self.tuned=['',0.,False,0.];self.voice=Voice();self.sung=0;self.moments=Moments();self.told=0;self.band=Band();self.played=0;self.worded=-9
+        self.spectrum=Spectrum();self.beat=Beat();self.hits=Hits();self.shape=Shape();self.heavy=.35;self.weighed=0;self.force=Force();self.degree=Level();self.power=.35;self.tuned=['',0.,False,0.];self.voice=Voice();self.sung=0;self.follower=None;self.gone=None;self.held=None;self.kept=0;self.moments=Moments();self.told=0;self.band=Band();self.played=0;self.worded=-9
         self.busy=self.heard=self.since=0;self.sounding=0;self.plays=0;self.pcmood=Mood()
         self.styles=Styles();self.genres=Genres(DATA/'genres.json');self.mood=Mood()
         self.director=Director();self.loudness=Loudness();self.melody=Melody();self.switches=Switches();self.move=''
@@ -176,10 +179,12 @@ class Panel:
         self.shown=0;self.drawn=0;self.enter=None # Seconds the title was visible, and when it came.
         self.vid='';self.page=0;self.version=None
         self.tip='';self.until=0;self.spec=0;self.lyrics=Lyrics();self.switched=0
+        self.quiet=0. # Seconds since Nadi last heard the PC
         self.settings=DATA/'preferences.json'
         try:self.prefs=json.loads(self.settings.read_text(encoding='utf-8'))
         except (OSError,ValueError):self.prefs={}
         if not isinstance(self.prefs,dict):self.prefs={}
+        if not isinstance(self.prefs.get('places',{}),dict):self.prefs.pop('places')
         saved=self.prefs.get('auto')
         if saved is not None:self.prefs['auto']={k:v for k,v in saved.items() if isinstance(v,list) and len(v)==2 and type(v[0]) is int} if isinstance(saved,dict) else {}
         self.styles.pick(self.prefs.get('style',0))
@@ -253,11 +258,13 @@ class Panel:
             d=self.part(d,time.monotonic())
             step=1 if cmd=='plus' else -1;key=d['video']
             if self.lyrics.plain:self.page=0 if cmd=='reset' else max(0,min(self.page+step,len(self.lyrics.plain)-1))
-            elif cmd!='reset':self.prefs[key]=max(-60000,min(60000,self.delay(d)+100*step))
+            elif cmd!='reset':self.prefs[key]=max(-600000,min(600000,self.delay(d)+100*step))
             elif key in self.prefs:self.prefs.pop(key)
+            elif self.lyrics.made:
+                self.prefs.get('places',{}).pop(key,None);self.version=None;self.message('Nadi listens for the song again')
             elif self.matched(d):self.prefs[key]=0;self.message('Lyrics as they came  ·  Click again for Auto')
             # A choice of 0 only has to be kept when Auto would say something else.
-            if not self.prefs.get(key) and not self.matched(d):self.prefs.pop(key,None)
+            if not self.prefs.get(key) and not self.matched(d) and not self.lyrics.made:self.prefs.pop(key,None)
         put(self.settings,json.dumps(self.prefs))
     def print_(self):
         """Tells these lyrics from other lyrics for the same song."""
@@ -268,12 +275,31 @@ class Panel:
         return found[0] if found and found[1]==self.print_() else 0
     def delay(self,d):
         """How much later the lyrics come. What the user set always wins."""
-        return self.prefs[d['video']] if d['video'] in self.prefs else self.matched(d)
+        if d['video'] in self.prefs:return self.prefs[d['video']]
+        if not self.lyrics.made:return self.matched(d)
+        found=self.place(d,positions(d,time.time()))
+        return round(1000*(max(0,d['duration']-self.lyrics.made) if found is None else found))
+    def place(self,d,pos):
+        """How many seconds the song runs behind a video that is longer than it. None while nobody knows. See follow.py."""
+        f=self.follower;found=self.prefs.get('places',{}).get(d['video'])
+        # What it hears now is newer than what it wrote down a minute ago.
+        if found and found[1]==self.print_() and not (f and f.fresh and f.parts):
+            return next((b for a,b in reversed(found[0]) if a<=pos*1000),found[0][0][1])/1000
+        if not f:return None
+        if not f.done and self.quiet>8:return f.extra # Nadi cannot hear this PC. Most videos have the extra time first.
+        return None if f.halted else f.shift(pos)
     def follow(self,d,pos,now):
         """Listen for the voice while a song with timed lyrics plays, and move the lyrics when it is clear by how much."""
         heard=self.spectrum.voice
-        if not d['running'] or not self.lyrics.cues or not heard or heard[0]==self.sung or now-heard[0]>.3:return
+        if not d['running'] or not self.lyrics.cues:return
+        fresh=heard and heard[0]!=self.sung and now-heard[0]<=.3
+        self.quiet=0. if fresh else self.quiet+min(.2,max(0,now-self.drawn))
+        if not fresh:return
         self.sung=heard[0]
+        if self.follower:
+            bands=self.spectrum.levels(now)
+            self.follower.hear(pos-(now-heard[0]+.025)*d['rate'],heard[1],sum(bands)/len(bands) if bands else 0)
+            return self.keep(d,now)
         # Of the sound in one report, the middle is 25 ms old.
         self.voice.hear(pos-(now-heard[0]+.025)*d['rate'],heard[1])
         shift=self.voice.check(self.lyrics)
@@ -285,7 +311,39 @@ class Panel:
         while len(saved)>500:saved.pop(next(iter(saved)))
         put(self.settings,json.dumps(self.prefs))
         if d['video'] not in self.prefs:self.message('Lyrics matched to the voice  ·  %+.1f s'%(shift/1000))
+    def keep(self,d,now):
+        """Remember where the song is in this video, so that the next time it is right from the start."""
+        if now-self.kept<5:return
+        self.kept=now;found=self.follower.result()
+        if not found:return
+        saved=self.prefs.setdefault('places',{});old=saved.get(d['video'])
+        if old and old[1]==self.print_() and len(old[0])==len(found) and all(abs(x-y)<300 for p,q in zip(old[0],found) for x,y in zip(p[1:],q[1:])):return
+        saved.pop(d['video'],None);saved[d['video']]=[found,self.print_()]
+        while len(saved)>500:saved.pop(next(iter(saved)))
+        put(self.settings,json.dumps(self.prefs))
+    def over(self,d,pos,now):
+        """True when the line of this moment is not sung: its words are done and the voice is gone, or it has not begun."""
+        at=self.song_time(pos,d)
+        if at is None:return False
+        cues=self.lyrics.cues;i=bisect.bisect_right(self.lyrics.times,at+LEAD)-1
+        if i<0 or not cues[i].text:return False
+        c=cues[i];ends=lambda c:max(c.start+1.5,c.words[-1][0]+.9 if c.words else c.start+lasts(c)+.6)
+        m=self.moments;there=m.sung if m.at is not None and now-m.at<.5 else None
+        # After a rest the first words wait a moment for the voice.
+        before=next((x for x in reversed(cues[:i]) if x.text),None)
+        if self.held!=c.start and there is False and at<c.start+WAIT and (before is None or c.start-ends(before)>2):return True
+        self.held=c.start
+        if self.gone==c.start:return at>=ends(c)
+        after=next((x.start for x in cues[i+1:] if x.text),float('inf'));end=ends(c)
+        if at<end+.4 or after-end<1.5:return False
+        if m.cry>.1 and at<end+20:return False # A held note may last.
+        if there is None and at<end+2 or there is not None and now-m.heard<.6 and at<end+STAY:return False
+        self.gone=c.start
+        return True
     def song_time(self,pos,d):
+        if self.lyrics.made and d['video'] not in self.prefs:
+            found=self.place(d,pos)
+            return None if found is None else self.lyrics.song_time(pos-found)
         at=self.lyrics.song_time(pos)
         return None if at is None else at-self.delay(d)/1000
     def listen(self,d,bands,now):
@@ -454,7 +512,7 @@ class Panel:
         sound=self.listen(d,bands,now)
         key=d['video'] if d else ''
         if self.vid!=key:
-            self.mood.reset();self.force.reset();self.degree.reset();self.tuned=['',0.,False,now];self.loudness.reset();self.melody.reset();self.switches.reset();self.voice.reset();self.moments.reset();self.band.reset()
+            self.mood.reset();self.force.reset();self.degree.reset();self.tuned=['',0.,False,now];self.loudness.reset();self.melody.reset();self.switches.reset();self.voice.reset();self.moments.reset();self.band.reset();self.follower=None;self.gone=self.held=None;self.quiet=0.
             self.vid=key;self.version=None;self.shown=0;self.enter=None;self.page=0;self.spec=0;self.lyrics=Lyrics();self.switched=now
         if sound:
             self.beat.hear(sound,'PC',now);self.hits.hear(sound,now)
@@ -467,17 +525,23 @@ class Panel:
             try:self.lyrics=load(path) if version else Lyrics()
             except (ValueError,UnicodeError,OSError):
                 self.lyrics=Lyrics();self.message('File could not be read. Try UTF-8.')
-            self.version=version;self.page=0;self.voice.run=[]
+            self.version=version;self.page=0;self.voice.run=[];self.gone=self.held=None
+            extra=d['duration']-self.lyrics.made;self.follower=Follower(self.lyrics,extra) if self.lyrics.made and self.lyrics.cues and extra>0 else None
+            if self.follower:self.follower.fresh=d['video'] not in self.prefs.get('places',{})
             if self.lyrics.near:self.tip='Other version of this song  ·  Nadi listens for the right timing';self.until=now+7
         pos=positions(d,time.time());duration=d['duration']
         self.follow(d,pos,now);delay=self.delay(d)
-        look=self.prefs.get('catalog',True) and duration>=SHORTEST
+        look=self.prefs.get('catalog',True) and duration>=SHORTEST and not d['film']
         coming=look and self.upcoming(d,now)
         early=self.catalog.status(*song(coming['title']),coming,now) if coming and coming['duration']>=SHORTEST else ''
+        # An older Nadi took lyrics that do not fit long videos. They are looked up once more, and used until there is an answer.
+        if look and not coming and path and path.parent==self.catalog.folder and self.lyrics.edition<EDITION:self.catalog.status(*song(d['title']),d,now)
         if self.lyrics.cues or self.lyrics.plain:
             at=self.song_time(pos,d)
             row=list(self.lyrics.frame(None if at is None else at+LEAD,self.page))
+            if row[6] in ('WORD','LINE') and d['running'] and self.over(d,pos,now):row=['','',row[2],0,0,1,'BREAK']
             if not row[1]:row[1]='·   ·   ·'
+        elif d['film']:row=['','·','',0,0,1,'VIDEO']
         else:
             artist,track=song(d['title'])
             if look and self.songs(d.get('whole') or d,now) is None:notice='Finding the songs in this video…' if d['running'] else 'No lyrics yet'
