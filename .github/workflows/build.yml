@@ -2,6 +2,7 @@ name: Build
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -51,3 +52,18 @@ jobs:
             dist/Nadi.msix
             build/screen.png
             build/certification.xml
+  # A tag such as v1.2.0 leaves a draft release with the tested installer. Someone still has to write the notes and publish it.
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Nadi
+      - run: gh release create "$GITHUB_REF_NAME" dist/NadiSetup.exe --draft --verify-tag --title "Nadi ${GITHUB_REF_NAME#v}" --notes ""
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

@@ -89,7 +89,7 @@ Expand-Archive build\wv2.zip build\nuget\wv2
 
 ## Microsoft Store
 
-`store/pack.ps1` packs the built program as `dist\Nadi.msix`. The Store signs it, so Windows shows no warning when people install it from there. `store/identity.json` holds the name and publisher that Partner Center gives. GitHub Actions builds both the installer and the package for every pull request, and installs and starts the package to check it.
+`store/pack.ps1` packs the built program as `dist\Nadi.msix`. The Store signs it, so Windows shows no warning when people install it from there. `store/identity.json` holds the name and publisher that Partner Center gives. GitHub Actions builds both the installer and the package for every pull request, and installs and starts the package to check it. A tag such as `v1.2.0` also makes a draft release with the installer.
 
 ## Website
 
