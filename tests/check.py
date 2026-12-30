@@ -93,8 +93,12 @@ class Media(unittest.TestCase):
         p=panel();f=p.finder;d=media.convert(said(pos=11,stamp=time.time()*1000));p.frame(d,100);key=d['video']
         f.able=True;f.sound.append(b'0'*88200);f.end=11.;p.prefs[key]=2500;p.command('sync',d);self.assertNotIn(key,p.prefs)
         now=time.monotonic();p.frame(d,now);self.assertEqual((f.asked,len(f.sound),p.delay(d),p.tip),(2.5,1,2500,'Matching the words…'))
-        f.parts=[(0.,-3.)];f.sure=True;p.frame(d,now+.5);self.assertEqual(p.delay(d),-3000);self.assertIn('Synced with the voice  ·  -3.0 s',p.tip);self.assertIsNone(p.wrong)
-        p.command('sync',d);p.frame(d,time.monotonic());p.frame(d,time.monotonic()+99);self.assertIn('No clear words',p.tip);self.assertIsNone(p.syncing)
+        f.parts=[(0.,-3.)];p.frame(d,now+.4);self.assertEqual(p.delay(d),2500) # Not sure yet
+        f.sure=True;f.asked=None;p.frame(d,now+.5);self.assertEqual(p.delay(d),-3000);self.assertIn('Synced with the voice  ·  -3.0 s',p.tip);self.assertIsNone(p.wrong)
+        # When it finds nothing, everything is as it was.
+        p.prefs[key]=700;kept={'text':p.print_(),'lines':{'0':[10.5,[0.]*len(p.lyrics.cues[0].text.split())]}};w=p.words_file(d);w.parent.mkdir(exist_ok=True);w.write_text(json.dumps(kept))
+        p.command('sync',d);p.command('sync',d);p.frame(d,time.monotonic());self.assertFalse(f.heard);p.frame(d,time.monotonic()+99);self.assertIn('No clear words',p.tip);self.assertIsNone(p.syncing)
+        p.frame(d,time.monotonic()+99.1);self.assertEqual((p.prefs[key],list(f.heard)),(700,[0]));self.assertTrue(w.exists());w.unlink();p.prefs.pop(key);engine.put(p.settings,json.dumps(p.prefs))
         self.assertTrue(engine.ACTS.fullmatch('sync'))
     def test_lent_word_times(self):
         text='[00:10.00]satu dua tiga\n[00:12.00]lain sekali\n';file='lines:\n- start_ms: 50000\n  words:\n  - {start_ms: 50000, text: "Satu "}\n  - {start_ms: 50600, text: "dua "}\n  - {start_ms: 51000, text: tiga}\n'

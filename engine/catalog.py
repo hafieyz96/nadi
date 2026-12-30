@@ -374,7 +374,7 @@ def lookup(artist,title,duration,target=None,video='',raw='',hint=None,listens=F
             best,used=pick(data,NEAR)
             if not best and plain:
                 # Nobody wrote down this version. The words are the same, and Nadi listens for when they are sung.
-                best=choose(artist,plain[0],song,data,plain[1],60);used=[]
+                best=choose(artist,plain[0],song,data,plain[1],120 if listens else 60);used=[]
                 if best:best=(best[0],max(3,best[1]),best[2])
         made=recording(artist,title,song,data,text,best[0] if best else '')
         if made:
@@ -382,7 +382,7 @@ def lookup(artist,title,duration,target=None,video='',raw='',hint=None,listens=F
             if whole:best=whole;used=[]
             elif not best:made=0
         # A shorter cut, or a video with a scene. The words are the same here, too.
-        if not best and listens:best,used=choose(artist,title,song,data,text,45),[]
+        if not best and listens:best,used=choose(artist,title,song,data,text,120),[]
         if best:
             lyric,delta,singer=best;lyric=lend(lyric,artist,title,data,text)
             # follow.py finds where the recording is in a longer video.

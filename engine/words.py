@@ -220,13 +220,28 @@ class Finder:
             if self.settled(job,looks,lyrics,end,SURE if back<12 else ASKED):return True
         self.looks=[l for l in looks if max(l[1].values())>=STRONG*.75];return False
     def settled(self,job,looks,lyrics,end,lead_):
-        """Take the place that these looks give, for the Sync button, when it leads by so much."""
+        """Take the place that these looks give, for the Sync button, when it leads by so much or when the words of two lines agree on it."""
         if max(max(f.values()) for _,f in looks)<STRONG:return False
-        d,lead=places(looks,lyrics.cues,*self.range,self.model.np,near=self.asked);self.note(end,looks[-1][1],d,lead)
-        if lead<lead_:return False
+        cues=lyrics.cues;d,lead=places(looks,cues,*self.range,self.model.np,near=self.asked);self.note(end,looks[-1][1],d,lead)
+        if lead<lead_ and lead_>ASKED:return False
         with self.lock:
             if self.job is not job:return True
-            self.looks=looks[-4:];self.parts=[(0.,d)];self.sure=True;self.misses=0;self.traced=-99.;self.asked=None
+            self.parts=[(0.,d)];self.heard={};self.tried={}
+        # That place is some seconds rough, above all with a line that is held or comes back. When each word is sung tells it well.
+        for _ in range(4):
+            n=len(self.heard),len(self.tried);self.trace(job,lyrics,end)
+            if self.job is not job:return True
+            if (len(self.heard),len(self.tried))==n:break
+        off=sorted(v-cues[i].start for i,(v,_) in self.heard.items());middle=off[len(off)//2] if off else d
+        agree=sum(abs(o-middle)<1 for o in off);good=agree>=2 and agree>len(off)/2 or lead>=ASKED and len(off)==1 or lead>=SURE and not off
+        with self.lock:
+            if self.job is not job:return True
+            if not good:self.parts=[];self.heard={};self.tried={};return False
+            self.heard={i:h for i,h in self.heard.items() if abs(h[0]-cues[i].start-middle)<1.5}
+        if self.heard:self.settle()
+        with self.lock:
+            if self.job is not job:return True
+            self.looks=looks[-4:];self.sure=True;self.misses=0;self.traced=-99.;self.asked=None
         return True
     def look(self,job,lyrics,end):
         start=end-LOOK;sound=self.piece(start);self.looked=end
