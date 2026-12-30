@@ -61,6 +61,45 @@ class Media(unittest.TestCase):
         with patch.object(catalog,'fetch',lambda url,*a:[row(5,294,30)] if 'lrclib' in url else {}):
             self.assertIn('Line timing',catalog.lookup('','Biar Putih Tulang',294,raw='Biar Putih Tulang (Official Music Video)'))
             self.assertIn('No matching',catalog.lookup('','Biar Putih Tulang',294,raw='Biar Putih Tulang'))
+    def test_any_length(self):
+        """A music video has another length than the record. Its words are the same, and Nadi can listen for them."""
+        row=lambda **k:dict(dict(id=5,artistName='Two Door Cinema Club',trackName='Bad Decisions',duration=233,syncedLyrics='[00:10.00]one two\n[00:20.00]three four'),**k)
+        look=lambda title,long,listens,rows:catalog.lookup('Two Door Cinema Club',title,long,Path(folder)/'y.lrc',raw='Two Door Cinema Club - '+title,listens=listens)
+        with tempfile.TemporaryDirectory() as folder:
+            for title in ('Bad Decisions','Bad Decisions (Official Video)','Bad Decisions (Live at Home)','Bad Decisions (Some Film) [4K]'):
+                with patch.object(catalog,'fetch',lambda url,*a:[row()] if 'lrclib' in url else {}):
+                    self.assertEqual(look(title,200,True,0),'Lyrics saved',title);self.assertEqual(catalog.Lyrics((Path(folder)/'y.lrc').read_text()).near,33)
+                    self.assertIn('No matching',look(title,200,False,0))
+            with patch.object(catalog,'fetch',lambda url,*a:[row()] if 'lrclib' in url else {}):
+                for title in ('Bad Decisions (Remix)','Bad Decisions (Instrumental)','Something Else'):self.assertIn('No matching',look(title,233,True,0),title)
+    def test_slow_answers(self):
+        """One question that hangs does not hold up the others, and silence is not taken for a no."""
+        row=dict(id=5,artistName='Band',trackName='Song',duration=200,syncedLyrics='[00:10.00]one two')
+        def fetch(url,*a):
+            if 'lrclib' not in url:return {}
+            if 'track_name' in url:time.sleep(2);return []
+            return [row]
+        with tempfile.TemporaryDirectory() as folder,patch.object(catalog,'fetch',fetch):
+            t=time.monotonic();self.assertEqual(catalog.lookup('Band','Song',200,Path(folder)/'z.lrc'),'Lyrics saved');self.assertLess(time.monotonic()-t,1.2)
+            with patch.object(catalog,'PATIENCE',.3),patch.object(catalog.together,'__defaults__',(None,.3)):row['trackName']='Other';self.assertRaises(TimeoutError,catalog.lookup,'Band','Song',200,Path(folder)/'n.lrc')
+    def test_new_song_does_not_wait(self):
+        c=catalog.Catalog();asked=[]
+        with patch.object(catalog,'lookup',lambda a,t,*k:asked.append(t) or time.sleep(.3) or 'no'):
+            say=lambda t,now:c.status('Band',t,dict(duration=200,video=t,title=t,running=True),now)
+            say('A',1);say('A',2);say('B',3);say('B',4);time.sleep(.1);self.assertEqual(asked,['A','B']);time.sleep(.4)
+            self.assertEqual(say('B',5),'no');self.assertFalse(c.pending)
+    def test_sync_button(self):
+        """Sync forgets every timing of the song, keeps the lines where they are while it listens, and says what came of it."""
+        p=panel();f=p.finder;d=media.convert(said(pos=11,stamp=time.time()*1000));p.frame(d,100);key=d['video']
+        f.able=True;f.sound.append(b'0'*88200);f.end=11.;p.prefs[key]=2500;p.command('sync',d);self.assertNotIn(key,p.prefs)
+        now=time.monotonic();p.frame(d,now);self.assertEqual((f.asked,len(f.sound),p.delay(d),p.tip),(2.5,1,2500,'Matching the words…'))
+        f.parts=[(0.,-3.)];p.frame(d,now+.4);self.assertEqual(p.delay(d),2500) # Not sure yet
+        f.sure=True;f.asked=None;p.frame(d,now+.5);self.assertEqual(p.delay(d),-3000);self.assertIn('Synced with the voice  ·  -3.0 s',p.tip);self.assertIsNone(p.wrong)
+        # When it finds nothing, everything is as it was.
+        p.prefs[key]=700;kept={'text':p.print_(),'lines':{'0':[10.5,[0.]*len(p.lyrics.cues[0].text.split())]}};w=p.words_file(d);w.parent.mkdir(exist_ok=True);w.write_text(json.dumps(kept))
+        p.command('sync',d);p.command('sync',d);p.frame(d,time.monotonic());self.assertFalse(f.heard);p.frame(d,time.monotonic()+99);self.assertIn('No clear words',p.tip);self.assertIsNone(p.syncing)
+        p.frame(d,time.monotonic()+99.1);self.assertEqual((p.prefs[key],list(f.heard)),(700,[0]));self.assertTrue(w.exists());w.unlink();p.prefs.pop(key);engine.put(p.settings,json.dumps(p.prefs))
+        self.assertTrue(engine.ACTS.fullmatch('sync'))
     def test_lent_word_times(self):
         text='[00:10.00]satu dua tiga\n[00:12.00]lain sekali\n';file='lines:\n- start_ms: 50000\n  words:\n  - {start_ms: 50000, text: "Satu "}\n  - {start_ms: 50600, text: "dua "}\n  - {start_ms: 51000, text: tiga}\n'
         cues=catalog.Lyrics(catalog.lend(text,'A','B',[dict(artistName='A',trackName='B',lyricsfile=file)])).cues
@@ -244,10 +283,13 @@ class Impact(unittest.TestCase):
         self.assertIsNone(engine.ACTS.fullmatch('knob bass 9999'))
     def test_styles(self):
         for i,s in enumerate(kinetic.STYLES):self.assertTrue(s['name'] and s['viz'],i)
-        self.assertEqual(len(kinetic.STYLES),33)
+        self.assertEqual(len(kinetic.STYLES),44)
+        # Every world of the last styles exists.
+        worlds=(engine.WEB/'worlds.js').read_text(encoding='utf-8')
+        for s in kinetic.STYLES[33:]:self.assertRegex(worlds,r'(?m)^  %s[:(]'%s['world'])
         # Fonts that come with Nadi are there, and the page knows them.
         page=(engine.WEB/'app.html').read_text(encoding='utf-8')
-        for s in kinetic.STYLES[23:]:
+        for s in kinetic.STYLES[23:33]:
             self.assertTrue(all((engine.WEB/s[k]).is_file() and s[k] in page for k in ('file','thinfile')),s['name']);self.assertIn('"%s"'%s['font'],page)
             self.assertIsNotNone(kinetic.face(kinetic.STYLES.index(s)))
     def test_feelings(self):
@@ -530,7 +572,7 @@ class Server(unittest.TestCase):
             try:
                 with urllib.request.urlopen(urllib.request.Request(base+path,body,{k.replace('_','-'):v for k,v in h.items()}),timeout=3) as r:return r.status
             except urllib.error.HTTPError as e:return e.code
-        self.assertEqual(ask('/?view=widget'),200);self.assertEqual(ask('/styles.txt'),200);self.assertEqual(ask('/engine.py'),404)
+        self.assertEqual(ask('/?view=widget'),200);self.assertEqual(ask('/styles.txt'),200);self.assertEqual(ask('/worlds.js'),200);self.assertEqual(ask('/engine.py'),404)
         self.assertEqual(ask('/',Origin='https://evil.example'),403);self.assertEqual(ask('/',Host='evil.example'),403)
         self.assertEqual(ask('/act',b'next',X_Nadi='1'),204);self.assertEqual(server.panel.asked,['next'])
         for body,h in ((b'next',{}),(b'next',dict(X_Nadi='1',Origin='https://evil.example')),(b'format c',dict(X_Nadi='1')),(b'x'*99,dict(X_Nadi='1'))):

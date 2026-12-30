@@ -45,3 +45,19 @@ assert o([1.,1.4],[],.7,3.,'ku pergi')==1. and o([.1,5.],[],.7,2.,'ku pergi')==2
 play(17.3);heard={finder.lyrics.cues[i].text:(v,rel) for i,(v,rel) in finder.heard.items()};print(heard);assert len(heard)>=8,len(heard)
 v,rel=heard['would light up here and there'];real=[t+1+17.3 for t in (2.56,2.72,3.,3.26,3.5,3.66)]
 off=[round(v+r-t,2) for r,t in zip(rel,real)];print('off by',off);assert max(map(abs,off))<.25,off
+
+# The Sync button: the user presses, and the sound of the last seconds is enough, wherever the lyrics were. A line comes back every few seconds here.
+import time
+def press(text,wrong_,until=None):
+    finder.reset(text);finder.sound.clear();finder.end=None;n=len(pcm_) if until is None else int(until*88200)//2*2
+    for i in range(0,n,3352):finder.hear((i+3352)/88200,pcm_[i:min(i+3352,n)])
+    finder.reset(text,asked=wrong_);finder.learn(text);began=time.monotonic();ok=finder.search(finder.job,text,finder.end)
+    print('Sync at',until,'from',wrong_,ok,finder.parts,{i:round(v-text.cues[i].start,2) for i,(v,_) in finder.heard.items()},'in %.1f s'%(time.monotonic()-began));return ok
+video=np.concatenate([np.random.default_rng(3).normal(size=int(17.3*16000))*.05,song]);pcm_=(np.interp(np.arange(len(video)*441//160)*160/441,np.arange(len(video)),video).clip(-1,1)*32767).astype(np.int16).tobytes()
+more=lambda:Lyrics('\n'.join('[%02d:%05.2f]%s'%(*divmod(t,60),x) for t,x in [*all_,*((t+31,x) for t,x in all_[2:5])]))
+for until in (29.5,33.,38.,None):
+    for wrong_ in (14.3,20.3):
+        ok=press(more(),wrong_,until)
+        if ok:assert abs(finder.shift(finder.end)-17.3)<.7
+        else:assert until==29.5
+assert not press(wrong,0.) and not finder.parts
