@@ -38,7 +38,7 @@ for extra in (0,17.3):
 wrong=Lyrics('\n'.join('[00:%02d.00]%s'%(3*i,x) for i,x in enumerate(('pulanglah sayang ku rindu','masih menunggu di sini','malam ini hujan turun lagi','aku tulis namamu di buku','kembalilah kepadaku'),1)))
 found=play(0,wrong);print('Lyrics of another song:',found);assert not found
 assert finder.tongue in ('ms','id'),finder.tongue
-# The words, too: a quarter of a second after the voice is late to see. Times from the sound itself.
+# The words, too, as in the recording alone. There the words after a pause began within .2 s of where the sound comes back.
 play(17.3);heard={finder.lyrics.cues[i].text:(v,rel) for i,(v,rel) in finder.heard.items()};print(heard);assert len(heard)>=8,len(heard)
 v,rel=heard['would light up here and there'];real=[t+1+17.3 for t in (2.56,2.72,3.,3.26,3.5,3.66)]
 off=[round(v+r-t,2) for r,t in zip(rel,real)];print('off by',off);assert max(map(abs,off))<.25,off
