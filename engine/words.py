@@ -236,10 +236,12 @@ class Finder:
             f.write(json.dumps(dict(at=round(end,1),sure=self.sure,shift=d if d is None else round(d,2),lead=round(lead,1),best=[(t,round(v,1)) for t,v in best]),ensure_ascii=False)+'\n')
     def trace(self,job,lyrics,end):
         """Find when every word of the lines that were just sung was sung. That gives the place of each line, and moves the colour with the voice."""
-        cues=lyrics.cues;now=self.shift(end);wide=1.2 if len(self.heard)>1 else 4. # Seconds that the place may still be off
+        cues=lyrics.cues;now=self.shift(end);late=[v-cues[i].start for i,(v,_) in sorted(self.heard.items())[-3:]]
+        wide=1.2 if len(late)>1 and max(late)-min(late)<1.5 else 4. # Seconds that the place may still be off
         with self.lock:begin=self.end-sum(map(len,self.sound))/88200
         long=lambda i:min(cues[i+1].start if i+1<len(cues) else cues[i].start+9,cues[i].start+1.5+.25*len(cues[i].text))-cues[i].start
         at=lambda i:self.heard[i][0] if i in self.heard else cues[i].start+self.shift(cues[i].start+now)
+        if any(self.tried.get(i) for i,c in enumerate(cues) if i not in self.heard and end-14<at(i)<end):wide=4. # It was not where it should be. Look around.
         lines=[i for i,c in enumerate(cues) if c.text in self.texts and i not in self.heard and self.tried.get(i,0)<2 and at(i)-min(wide,1.5)>begin and at(i)+long(i)+wide*.6<end]
         if not lines:return
         # Lines that follow each other are read together, with the one before them: the middle of a text is found best.
@@ -254,17 +256,30 @@ class Finder:
             n=len(cues[i].text.split());mine=found[k:k+n];k+=n
             if i in self.heard:continue
             good=[t for _,t in mine[1:] or mine];trust=sum(good)/len(good);starts=[f for f,_ in mine]
-            if n>1 and starts[1] is not None and (starts[0] is None or mine[0][1]<.35 or starts[1]-starts[0]>2.5):starts[0]=max(0.,starts[1]-.35) # The first word is found worst.
+            own=[t for t,_,q in cues[i].words if q] if i in self.given else []
+            if n>1:starts[0]=self.opening(starts,own if len(own)==n else [],mine[0][1],at(i)-a if len(self.heard)>1 else None,cues[i].text)
             known=[f for f in starts if f is not None]
-            if trust<TRUST or n<2 or not known or known[0]<.04 and a>begin+.1 or abs(a+known[0]-at(i))>wide+1:self.tried[i]=self.tried.get(i,0)+1;continue
+            if trust<TRUST or n<2 or starts[0] is None or abs(a+starts[0]-at(i))>wide+1.5:self.tried[i]=self.tried.get(i,0)+1;continue
             for w in range(n):
                 if starts[w] is None:starts[w]=starts[w-1] if w else known[0]
-            own=[t for t,_,n in cues[i].words if n] if i in self.given else []
             if trust<CLEAR and len(own)==n:starts=[starts[0]+t-own[0] for t in own] # The file knows better.
             if self.job is not job:return
             self.heard[i]=(round(a+starts[0],2),[round(f-starts[0],2) for f in starts]);new+=1
         self.note(end,{cues[i].text:self.heard[i][0]-cues[i].start for i in group if i in self.heard},now,-1)
         if new:self.settle()
+    @staticmethod
+    def opening(starts,own,trust,expected,text):
+        """When the first word of a line begins. A pause before it looks like a part of it, and singers hold it, so the other words tell."""
+        rest=[(f,w) for w,f in enumerate(starts) if w and f is not None]
+        if not rest:return None
+        if own:
+            off=sorted(f-own[w] for f,w in rest);return own[0]+off[len(off)//2]
+        second=rest[0][0];first=starts[0]
+        if first is not None and trust>=.2 and second-first<1.2:return first
+        # Where the lines around it say that it is, or as long before the second word as such a word takes.
+        if expected is not None and .15<second-expected<4:return expected
+        if first is not None and second-first<1.2:return first
+        return second-.2-.06*len(text.split()[0])
     def settle(self):
         """Take the place of every line, and the time of its words, from the lines that were heard."""
         cues=self.lyrics.cues;rows=sorted((v,i,rel) for i,(v,rel) in self.heard.items());parts=[]

@@ -19,13 +19,13 @@ def lines(spoken,start,long):
     size=lambda w:sum(len(x)+1 for x in w)
     return [(start+size(spoken[:i])/size(spoken)*long,' '.join(spoken[i:i+6])) for i in range(0,len(spoken),6)]
 all_=lines(text[0],1,6.4)+lines(text[1],10,16.4)
-lyrics=Lyrics('\n'.join('[%02d:%05.2f]%s'%(*divmod(t,60),x) for t,x in all_))
+lyrics=lambda:Lyrics('\n'.join('[%02d:%05.2f]%s'%(*divmod(t,60),x) for t,x in all_)) # New each time: it gets word times
 song=np.concatenate([np.zeros(16000),one,np.zeros(9*16000-len(one)),two,np.zeros(48000)])
 finder=words.Finder(words.Model());finder.thread=True # The test does the work of the thread, so it does not depend on the speed of the PC.
 def play(extra,other=False):
     video=np.concatenate([np.random.default_rng(3).normal(size=int(extra*16000))*.05,song]);n=len(video)
     pcm=(np.interp(np.arange(n*441//160)*160/441,np.arange(n),video).clip(-1,1)*32767).astype(np.int16).tobytes()
-    finder.reset(other or lyrics);finder.learn(finder.lyrics);step=3352;due=words.LOOK
+    finder.reset(other or lyrics());finder.learn(finder.lyrics);step=3352;due=words.LOOK
     for i in range(0,len(pcm),step):
         now=(i+step)/88200;finder.hear(now,pcm[i:i+step])
         if now>=due:
@@ -38,6 +38,9 @@ for extra in (0,17.3):
 wrong=Lyrics('\n'.join('[00:%02d.00]%s'%(3*i,x) for i,x in enumerate(('pulanglah sayang ku rindu','masih menunggu di sini','malam ini hujan turun lagi','aku tulis namamu di buku','kembalilah kepadaku'),1)))
 found=play(0,wrong);print('Lyrics of another song:',found);assert not found
 assert finder.tongue in ('ms','id'),finder.tongue
+o=words.Finder.opening # A first word that is held, or stands after a pause
+assert abs(o([.1,5.,5.6],[10.,13.4,14.],.9,None,'ku pergi jauh')-1.6)<.01 # The file says how long it is held.
+assert o([1.,1.4],[],.7,3.,'ku pergi')==1. and o([.1,5.],[],.7,2.,'ku pergi')==2. and abs(o([.1,5.],[],.2,None,'ku pergi')-4.68)<.01
 # The words, too, as in the recording alone. There the words after a pause began within .2 s of where the sound comes back.
 play(17.3);heard={finder.lyrics.cues[i].text:(v,rel) for i,(v,rel) in finder.heard.items()};print(heard);assert len(heard)>=8,len(heard)
 v,rel=heard['would light up here and there'];real=[t+1+17.3 for t in (2.56,2.72,3.,3.26,3.5,3.66)]
