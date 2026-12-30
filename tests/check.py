@@ -244,10 +244,13 @@ class Impact(unittest.TestCase):
         self.assertIsNone(engine.ACTS.fullmatch('knob bass 9999'))
     def test_styles(self):
         for i,s in enumerate(kinetic.STYLES):self.assertTrue(s['name'] and s['viz'],i)
-        self.assertEqual(len(kinetic.STYLES),33)
+        self.assertEqual(len(kinetic.STYLES),44)
+        # Every world of the last styles exists.
+        worlds=(engine.WEB/'worlds.js').read_text(encoding='utf-8')
+        for s in kinetic.STYLES[33:]:self.assertRegex(worlds,r'(?m)^  %s[:(]'%s['world'])
         # Fonts that come with Nadi are there, and the page knows them.
         page=(engine.WEB/'app.html').read_text(encoding='utf-8')
-        for s in kinetic.STYLES[23:]:
+        for s in kinetic.STYLES[23:33]:
             self.assertTrue(all((engine.WEB/s[k]).is_file() and s[k] in page for k in ('file','thinfile')),s['name']);self.assertIn('"%s"'%s['font'],page)
             self.assertIsNotNone(kinetic.face(kinetic.STYLES.index(s)))
     def test_feelings(self):
@@ -530,7 +533,7 @@ class Server(unittest.TestCase):
             try:
                 with urllib.request.urlopen(urllib.request.Request(base+path,body,{k.replace('_','-'):v for k,v in h.items()}),timeout=3) as r:return r.status
             except urllib.error.HTTPError as e:return e.code
-        self.assertEqual(ask('/?view=widget'),200);self.assertEqual(ask('/styles.txt'),200);self.assertEqual(ask('/engine.py'),404)
+        self.assertEqual(ask('/?view=widget'),200);self.assertEqual(ask('/styles.txt'),200);self.assertEqual(ask('/worlds.js'),200);self.assertEqual(ask('/engine.py'),404)
         self.assertEqual(ask('/',Origin='https://evil.example'),403);self.assertEqual(ask('/',Host='evil.example'),403)
         self.assertEqual(ask('/act',b'next',X_Nadi='1'),204);self.assertEqual(server.panel.asked,['next'])
         for body,h in ((b'next',{}),(b'next',dict(X_Nadi='1',Origin='https://evil.example')),(b'format c',dict(X_Nadi='1')),(b'x'*99,dict(X_Nadi='1'))):

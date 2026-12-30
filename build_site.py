@@ -25,6 +25,7 @@ swap('innerWidth<1920?devicePixelRatio||1:1','min(2,devicePixelRatio||1,1680/inn
 swap("const bar=view==='cinema'?",'const bar=false?')
 swap("setView(new URLSearchParams(location.search).get('view')||'widget')","setView('cinema')")
 swap('</script></body>','</script><script src="stage.js"></script></body>')
+swap('src="/worlds.js"','src="app/worlds.js"')
 out.write_text(page,encoding='utf-8')
 
 # ---- the live view. The letters of the styles are loaded when they are needed, not all at once.
@@ -45,7 +46,9 @@ swap("const host=m=>window.chrome?.webview?.postMessage(m);",'const host=m=>Live
 swap("window.chrome?.webview?.addEventListener('message',e=>setView(e.data));",'')
 swap("setView(new URLSearchParams(location.search).get('view')||'widget')","setView('cinema')")
 swap('</script></body>','\nconst STYLES='+json.dumps(styles,ensure_ascii=False)+',OWN='+json.dumps(own)+';\n</script><script src="app/live.js"></script></body>')
+swap('src="/worlds.js"','src="app/worlds.js"')
 (repo/'site/live.html').write_text(page,encoding='utf-8')
+shutil.copyfile(repo/'web/worlds.js',repo/'site/app/worlds.js')
 for folder in ('site/app','extension'):
     for name in ('ear.js','collect.js'):shutil.copyfile(repo/'web'/name,repo/folder/name)
 for f in sorted((repo/'web/fonts').iterdir()):shutil.copyfile(f,repo/'site/fonts'/('LICENSES-nadi.txt' if f.suffix=='.txt' else f.name))

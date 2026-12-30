@@ -12,7 +12,7 @@ Lyrics that move with your music, on Windows. Nadi follows whatever plays on the
 - **Desktop**: only the words, on your wallpaper and below your windows. Clicks go through them. Right-click the Nadi icon near the clock to move them or go back. With more than one screen they go to the screen you use: the one with the active window, or where you click the wallpaper. Each screen keeps its own place for them. Turn this off with *Follow the screen I use*.
 - **Cinema**: a full screen lyric video. `Esc` leaves it.
 
-There are 33 styles and 18 ways for the words to move. *Auto* picks what suits the song. *Visualizer* and *Animation* have their own buttons at the bottom. Animation has five levels, Lowest, Low, Medium, Hard and Hardcore, for how much the words and the picture move. On Auto it goes up and down with the song, and the button shows the level of this moment. Keys: `Space` play or pause, `S` style, `V` visualizer, `A` animation, `B` instruments, `K` knobs, `F` cinema, arrows jump 5 seconds.
+There are 44 styles and 18 ways for the words to move. *Auto* picks what suits the song. *Visualizer* and *Animation* have their own buttons at the bottom. Eleven styles have a whole world of their own, such as a rainy window, a garden in batik or armour over fire, in which drums, bass, guitar and piano each have a form; on the wallpaper they keep the simple visualizer. Animation has five levels, Lowest, Low, Medium, Hard and Hardcore, for how much the words and the picture move. On Auto it goes up and down with the song, and the button shows the level of this moment. Keys: `Space` play or pause, `S` style, `V` visualizer, `A` animation, `B` instruments, `K` knobs, `F` cinema, arrows jump 5 seconds.
 
 ## Impact and knobs
 
@@ -92,6 +92,7 @@ Expand-Archive build\wv2.zip build\nuget\wv2
 | `host/Band.cs` | Hears the drums, the bass and the guitar in the mix |
 | `engine/` | Finds lyrics, times the words, chooses style and motion |
 | `web/app.html` | Draws everything |
+| `web/worlds.js` | The worlds of the last eleven styles, on the graphics card |
 
 ## Microsoft Store
 

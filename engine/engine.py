@@ -53,6 +53,7 @@ class Handler(BaseHTTPRequestHandler):
         path=self.path.partition('?')[0]
         if path=='/events':return self.stream()
         if path=='/':return self.answer((WEB/'app.html').read_bytes(),'text/html; charset=utf-8')
+        if path=='/worlds.js':return self.answer((WEB/'worlds.js').read_bytes(),'text/javascript; charset=utf-8')
         if re.fullmatch(r'/fonts/[a-z-]+\.ttf',path) and (WEB/path[1:]).is_file():return self.answer((WEB/path[1:]).read_bytes(),'font/ttf')
         if path=='/styles.txt': # After substitute(): the page must use the same fonts as the layout.
             return self.answer('\n'.join('\t'.join('%s=%s'%p for p in s.items()) for s in STYLES).encode(),'text/plain; charset=utf-8')
@@ -559,7 +560,7 @@ class Panel:
         heard=self.spectrum.band
         if heard and heard[0]!=self.played and now-heard[0]<.3 and (self.sounding or d and d['running']):self.played=heard[0];self.band.hear(*heard)
         elif not heard or now-heard[0]>.5 or not (self.sounding or d and d['running']):self.band.reset()
-        return self.band.fields() if self.prefs.get('band',True) else None
+        return self.band.fields()
     def draw(self,d,now):
         motion=int(self.on('animate'))
         bands=self.spectrum.levels(now)
@@ -624,7 +625,7 @@ class Panel:
         if not d or not d['running'] or max(raw,default=0)>NOISE:self.noise=now;self.noisy=self.noisy or bool(d and d['running'])
         idle=self.rest.hear(d,whole['duration']-positions(whole,time.time()) if whole and whole['duration'] else None,self.sounding,(artist,track),now,self.noisy and now-self.noise>HUSH)
         closing=[w[:1]+w[3:] for w in headline(self.styles.style,*self.rest.title[::-1])] if self.rest.closing else []
-        return dict(idle=idle,away=self.rest.away,closing=closing,quote=self.rest.quote,row=row,moment=moment,band=self.instruments(d,now),tuning=self.tuning(d,now),level=self.level(),place='%d / %d'%(d['place']+1,d['count']) if d and d.get('whole') else '',artist=artist,track=track,paused=not (d and d['running']) and not self.sounding,duration=(d.get('whole') or d)['duration'] if d else 0,
+        return dict(idle=idle,away=self.rest.away,closing=closing,quote=self.rest.quote,row=row,moment=moment,band=(ears:=self.instruments(d,now)) and (ears if self.prefs.get('band',True) else None),ears=ears,tuning=self.tuning(d,now),level=self.level(),place='%d / %d'%(d['place']+1,d['count']) if d and d.get('whole') else '',artist=artist,track=track,paused=not (d and d['running']) and not self.sounding,duration=(d.get('whole') or d)['duration'] if d else 0,
             seek=bool(d and d['seek']),online=self.prefs.get('catalog',True),fixed=self.styles.style+1 if self.styles.fixed else 0)
 
 class Inbox:
