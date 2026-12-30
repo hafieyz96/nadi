@@ -19,13 +19,13 @@ def lines(spoken,start,long):
     size=lambda w:sum(len(x)+1 for x in w)
     return [(start+size(spoken[:i])/size(spoken)*long,' '.join(spoken[i:i+6])) for i in range(0,len(spoken),6)]
 all_=lines(text[0],1,6.4)+lines(text[1],10,16.4)
-lyrics=Lyrics('\n'.join('[%02d:%05.2f]%s'%(*divmod(t,60),x) for t,x in all_))
+lyrics=lambda:Lyrics('\n'.join('[%02d:%05.2f]%s'%(*divmod(t,60),x) for t,x in all_)) # New each time: it gets word times
 song=np.concatenate([np.zeros(16000),one,np.zeros(9*16000-len(one)),two,np.zeros(48000)])
 finder=words.Finder(words.Model());finder.thread=True # The test does the work of the thread, so it does not depend on the speed of the PC.
 def play(extra,other=False):
     video=np.concatenate([np.random.default_rng(3).normal(size=int(extra*16000))*.05,song]);n=len(video)
     pcm=(np.interp(np.arange(n*441//160)*160/441,np.arange(n),video).clip(-1,1)*32767).astype(np.int16).tobytes()
-    finder.reset(other or lyrics);finder.learn(finder.lyrics);step=3352;due=words.LOOK
+    finder.reset(other or lyrics());finder.learn(finder.lyrics);step=3352;due=words.LOOK
     for i in range(0,len(pcm),step):
         now=(i+step)/88200;finder.hear(now,pcm[i:i+step])
         if now>=due:
