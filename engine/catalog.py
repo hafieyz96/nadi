@@ -318,6 +318,11 @@ def lookup(artist,title,duration,target=None,video='',raw='',hint=None):
         artist=performer(title,duration,data,hint)
         if not artist:return 'LRCLIB  ·  No matching version'
         raw=artist+' - '+title
+    elif not artist and SONG.search(raw or title):
+        # A music video that does not name its artist. The length and the words of the files must agree on one song.
+        data=fetch('https://lrclib.net/api/search?'+urlencode({'q':query(title)[:120]}),list,4*1024*1024)
+        artist=performer(title,duration,data)
+        if artist:raw=artist+' - '+title
     cuts=segments(video,duration) if target else []
     song=duration-sum(b-a for a,b in cuts or [])
     text=raw or (artist+' - '+title if artist else title)

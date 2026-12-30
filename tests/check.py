@@ -58,6 +58,9 @@ class Media(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder,patch.object(catalog,'fetch',lambda url,*a:[row(5,294,30)] if 'lrclib' in url else {}):
             f=Path(folder)/'x.lrc';self.assertEqual(catalog.lookup('Dinamik','Biar Putih Tulang (Second Version)',310,f),'Lyrics saved')
             self.assertEqual(catalog.Lyrics(f.read_text()).near,16)
+        with patch.object(catalog,'fetch',lambda url,*a:[row(5,294,30)] if 'lrclib' in url else {}):
+            self.assertIn('Line timing',catalog.lookup('','Biar Putih Tulang',294,raw='Biar Putih Tulang (Official Music Video)'))
+            self.assertIn('No matching',catalog.lookup('','Biar Putih Tulang',294,raw='Biar Putih Tulang'))
     def test_lent_word_times(self):
         text='[00:10.00]satu dua tiga\n[00:12.00]lain sekali\n';file='lines:\n- start_ms: 50000\n  words:\n  - {start_ms: 50000, text: "Satu "}\n  - {start_ms: 50600, text: "dua "}\n  - {start_ms: 51000, text: tiga}\n'
         cues=catalog.Lyrics(catalog.lend(text,'A','B',[dict(artistName='A',trackName='B',lyricsfile=file)])).cues
