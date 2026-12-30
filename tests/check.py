@@ -404,10 +404,11 @@ class LongVideo(unittest.TestCase):
 
 class LineEnds(unittest.TestCase):
     TEXT='[00:10.00]One two three\n[00:30.00]Four five six\n[00:33.00]Seven eight nine'
-    def shown(self,voice):
+    def shown(self,voice,heard=None):
         p=panel(self.TEXT);out=[]
         for i in range(int(48/.05)):
             at=i*.05;now=100+at;loud=voice(at);p.spectrum.lead=None if loud is None else (now-.001,loud,0,30)
+            if heard and i:p.finder.heard=heard;p.finder.parts=[(0.,0.)]
             r=p.frame(media.convert(said(pos=at,stamp=time.time()*1000)),now)['row'];out.append((at,r[3] if r[10]=='LINE' else ''))
         return lambda text:[at for at,t in out if t==text]
     def test_leaves(self):
@@ -421,6 +422,8 @@ class LineEnds(unittest.TestCase):
         sings=lambda *spans:lambda at:800 if any(a<=at<b for a,b in spans) or at<8 and at%2<1 else 620
         self.assertAlmostEqual(self.shown(sings((10.9,14)))('One two three')[0],11,delta=.15)
         self.assertAlmostEqual(self.shown(sings((14,15)))('One two three')[0],11.4,delta=.2)
+        c=Lyrics(self.TEXT).cues;i=next(i for i,c in enumerate(c) if c.text=='One two three')
+        early=self.shown(sings((14,15)),{i:(c[i].start,[0.,.4,.8])})('One two three')[0];self.assertLess(early,c[i].start+.1) # It is known when it is sung.
     def test_word_times(self):
         """Without word times the words spread over the line as people sing, and do not all come at the start."""
         c=Lyrics('[00:10.00]One extraordinary two\n[00:20.00]').cues[0];t=kinetic.starts(c,kinetic.arrange(0,c.text))

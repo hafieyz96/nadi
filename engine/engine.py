@@ -382,9 +382,9 @@ class Panel:
         if i<0 or not cues[i].text:return False
         c=cues[i];ends=lambda c:max(c.start+1.5,c.words[-1][0]+.9 if c.words else c.start+lasts(c)+.6)
         m=self.moments;there=m.sung if m.at is not None and now-m.at<.5 else None
-        # After a rest the first words wait a moment for the voice.
+        # After a rest the first words wait a moment for the voice, unless it is known when they are sung.
         before=next((x for x in reversed(cues[:i]) if x.text),None)
-        if self.held!=c.start and there is False and at<c.start+WAIT and (before is None or c.start-ends(before)>2):return True
+        if self.held!=c.start and i not in self.finder.heard and there is False and at<c.start+WAIT and (before is None or c.start-ends(before)>2):return True
         self.held=c.start
         if self.gone==c.start:return at>=ends(c)
         after=next((x.start for x in cues[i+1:] if x.text),float('inf'));end=ends(c)
