@@ -82,7 +82,7 @@ button:hover{background:rgba(var(--ink),.14)}
 <div id="tuning" class="off" role="img" aria-label="Listening to this song"><svg viewBox="0 0 24 24"><circle class="way" cx="12" cy="12" r="10"/><circle class="run" cx="12" cy="12" r="10" pathLength="100"/><path class="tick" d="M7.6 12.4l3 3 5.8-6.2" pathLength="100"/></svg></div>
 <div id="dock"><input id="bar" type="range" min="0" max="1000" value="0" aria-label="Time in the song">
 <div class="row"><button id="previous" class="i" title="Previous" aria-label="Previous">&#xE892;</button><button id="play" class="i" title="Play or pause (Space)" aria-label="Play or pause">&#xE768;</button><button id="next" class="i" title="Next" aria-label="Next">&#xE893;</button><span id="clock"></span>
-<span class="gap"></span><button id="minus" title="Lyrics earlier" aria-label="Lyrics earlier">−</button><button id="delay" title="Timing of the lyrics. Auto follows the voice. Click for Auto, or for no change">+0 ms</button><button id="plus" title="Lyrics later" aria-label="Lyrics later">+</button>
+<span class="gap"></span><button id="minus" title="Lyrics earlier" aria-label="Lyrics earlier">−</button><button id="delay" title="Timing of the lyrics. Auto follows the voice. Click for Auto, or for no change">+0 ms</button><button id="plus" title="Lyrics later" aria-label="Lyrics later">+</button><button id="sync" title="Lyrics off? Match the words that were just sung (L)">Sync</button>
 <span class="gap"></span><button id="visual" class="state"><svg viewBox="0 0 20 20"><path d="M3 8.500v3M6.500 5.500v9M10 2.500v15M13.500 6v8M17 8.500v3"/></svg><span></span></button><button id="motion" class="state"><svg viewBox="0 0 20 20"><path d="M8 16l4.750-12L17.500 16M9.700 12h6.100M1.500 6.500h5M3 10.500h3.200M1.500 14.500h3.200"/></svg><span></span></button><button id="shuffle" class="i" title="Another style (S)" aria-label="Another style">&#xE8B1;</button><button id="more" class="i" title="Look" aria-label="Look" aria-expanded="false" aria-controls="sheet">&#xE9E9;</button><button id="desk" class="i wid" title="Lyrics on the desktop" aria-label="Lyrics on the desktop">&#xE7F4;</button><button id="cine" class="i wid" title="Cinema (F)" aria-label="Cinema">&#xE740;</button><button id="leave" class="i cine" title="Leave cinema (Esc)" aria-label="Leave cinema">&#xE73F;</button></div></div>
 <div id="sheet" class="off" inert><div id="main"><button id="pick" aria-haspopup="true"><span>Style</span><span></span></button><button id="move" aria-haspopup="true"><span>Lyric motion</span><span></span></button>
 <button id="tune" aria-haspopup="true" title="Impact, bass, mid, treble, sensitivity and speed (K)"><span>Visualizer knobs</span><span></span></button><button id="band" title="Drums, bass, guitar and piano above the words (B)"><span>Instruments</span><span></span></button><button id="catalog"><span>Find lyrics online</span><span></span></button><button id="top" class="wid"><span>Always on top</span><span></span></button></div>
@@ -207,7 +207,7 @@ function tuning(state,now){
   $('tuning').classList.toggle('off',tuned!==1&&now-tunedAt>1500);
 }
 function open_(on){if(on)choices('');else listing='';$('sheet').classList.toggle('off',!on);$('sheet').inert=!on;$('more').ariaExpanded=on}
-for(const id of ['previous','next','minus','plus','shuffle','visual','band','catalog'])$(id).onclick=()=>act(id);
+for(const id of ['previous','next','minus','plus','sync','shuffle','visual','band','catalog'])$(id).onclick=()=>act(id);
 $('motion').onclick=()=>{if(listing==='level')open_(false);else{open_(true);choices('level')}};
 $('play').onclick=()=>act('toggle');$('delay').onclick=()=>act('reset');$('more').onclick=()=>open_($('sheet').inert);
 $('hide').onclick=()=>host('hide');$('desk').onclick=()=>host('desktop');$('cine').onclick=()=>host('cinema');$('leave').onclick=()=>host('back');$('top').onclick=()=>host('top');$('done').onclick=()=>host('done');
@@ -227,7 +227,7 @@ addEventListener('keydown',e=>{
   if(k==='escape'){if(listing)$('up').click();else if(!$('sheet').inert){open_(false);$('more').focus()}else if(view==='cinema')host('back')}
   else if(field)return reveal();
   else if(k===' '&&!button){act('toggle');e.preventDefault()}
-  else if(k==='s')act('shuffle');else if(k==='v')act('visual');else if(k==='a')act('motion');else if(k==='b')act('band');else if(k==='k'){if(listing==='knobs')open_(false);else{open_(true);choices('knobs')}}else if(k==='f')host(view==='cinema'?'back':'cinema');
+  else if(k==='s')act('shuffle');else if(k==='l')act('sync');else if(k==='v')act('visual');else if(k==='a')act('motion');else if(k==='b')act('band');else if(k==='k'){if(listing==='knobs')open_(false);else{open_(true);choices('knobs')}}else if(k==='f')host(view==='cinema'?'back':'cinema');
   else if((k==='arrowleft'||k==='arrowright')&&st?.seek)jump(st.along*st.duration+(k==='arrowleft'?-5:5));
   reveal()});
 addEventListener('resize',size);

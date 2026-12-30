@@ -14,7 +14,7 @@ from media import convert
 from sound import KNOBS,Force,Hits,Shape,heaviness,speeds,turn
 from voice import LEAST,Voice
 from follow import Follower
-from words import FAR,SMALL,Finder
+from words import FAR,PATIENT,SMALL,Finder
 from feeling import feelings
 from moments import Moments
 from band import Band
@@ -33,7 +33,7 @@ def put(path,data):
         try:os.replace(tmp,path);return
         except PermissionError:time.sleep(.002)
 
-ACTS=re.compile(r'shuffle|motion|band|level [a-z]+|visual|catalog|toggle|next|previous|plus|minus|reset|style \d\d?|move [a-z]+|knob [a-z]+ (?:up|down|auto|-?\d{1,3})|seek \d{1,5}(?:\.\d{1,2})?')
+ACTS=re.compile(r'shuffle|motion|band|level [a-z]+|visual|catalog|toggle|next|previous|plus|minus|reset|sync|style \d\d?|move [a-z]+|knob [a-z]+ (?:up|down|auto|-?\d{1,3})|seek \d{1,5}(?:\.\d{1,2})?')
 class Handler(BaseHTTPRequestHandler):
     protocol_version='HTTP/1.1'
     def log_message(self,*a):pass
@@ -186,7 +186,7 @@ SHORTEST=45 # Seconds. Ads and clips below this are not looked up.
 class Panel:
     def __init__(self):
         self.library=Library();self.catalog=Catalog(DATA/'Lyrics');self.setlists=Setlists(DATA/'Setlists')
-        self.spectrum=Spectrum();self.beat=Beat();self.hits=Hits();self.shape=Shape();self.heavy=.35;self.weighed=0;self.force=Force();self.degree=Level();self.power=.35;self.tuned=['',0.,False,0.];self.voice=Voice();self.sung=0;self.follower=None;self.finder=Finder();self.gone=None;self.held=None;self.kept=0;self.kept_words=None;self.moments=Moments();self.told=0;self.band=Band();self.played=0;self.worded=-9
+        self.spectrum=Spectrum();self.beat=Beat();self.hits=Hits();self.shape=Shape();self.heavy=.35;self.weighed=0;self.force=Force();self.degree=Level();self.power=.35;self.tuned=['',0.,False,0.];self.voice=Voice();self.sung=0;self.follower=None;self.finder=Finder();self.catalog.listens=self.finder.able;self.syncing=self.wrong=None;self.gone=None;self.held=None;self.kept=0;self.kept_words=None;self.moments=Moments();self.told=0;self.band=Band();self.played=0;self.worded=-9
         self.busy=self.heard=self.since=0;self.sounding=0;self.plays=0;self.pcmood=Mood()
         self.styles=Styles();self.genres=Genres(DATA/'genres.json');self.mood=Mood()
         self.director=Director();self.loudness=Loudness();self.melody=Melody();self.switches=Switches();self.move=''
@@ -272,6 +272,9 @@ class Panel:
         elif cmd=='catalog':
             self.prefs['catalog']=not self.prefs.get('catalog',True)
             self.message('Online lyrics on' if self.prefs['catalog'] else 'Online lyrics off')
+        elif cmd=='sync':
+            if not d:return self.message('Play a song first')
+            self.sync(self.part(d,time.monotonic()))
         elif cmd in ('plus','minus','reset'):
             if not d:return self.message('Play a song first')
             d=self.part(d,time.monotonic())
@@ -285,6 +288,22 @@ class Panel:
             # A choice of 0 only has to be kept when Auto would say something else.
             if not self.prefs.get(key) and not self.matched(d) and not self.lyrics.made:self.prefs.pop(key,None)
         put(self.settings,json.dumps(self.prefs))
+    def sync(self,d):
+        """The user says that the lyrics are off. Forget every timing of this song and match what was just sung with the lyrics."""
+        if not self.lyrics.cues:
+            if not self.prefs.get('catalog',True):return self.message('Online lyrics are off')
+            self.catalog.again();return self.message('Lyrics without timing  ·  Looking for others…' if self.lyrics.plain else 'Looking for the lyrics again…')
+        key=d['video'];self.wrong=self.delay(d)/1000
+        for saved in (self.prefs,self.prefs.get('found',{}),self.prefs.get('auto',{})):saved.pop(key,None)
+        self.words_file(d).unlink(missing_ok=True);self.version=None # The lyrics are read again, as they came.
+        if self.finder.able:self.syncing=time.monotonic();self.message('Matching the words…')
+        else:self.wrong=None;self.message('Nadi listens for the song again')
+    def synced(self,now):
+        """What came of it."""
+        if self.syncing is None or self.version is None:return
+        if self.finder.parts:self.syncing=self.wrong=None;self.message('Synced with the voice  ·  %+.1f s'%self.finder.parts[-1][1])
+        elif now-self.syncing>PATIENT or not self.finder.able:self.syncing=self.wrong=self.finder.asked=None;self.message('No clear words heard  ·  Press Sync again while someone sings')
+        else:self.tip='Matching the words…';self.until=now+.5
     def print_(self):
         """Tells these lyrics from other lyrics for the same song."""
         return '%d %d'%(len(self.lyrics.cues),self.lyrics.first()*1000) if self.lyrics.cues else ''
@@ -305,6 +324,7 @@ class Panel:
         # Words that are recognised are the best sign, and what it hears now is newer than what it wrote down a minute ago.
         at=self.finder.shift(pos)
         if at is not None:return 0. if not self.lyrics.made and not self.finder.heard and abs(at)<=SMALL else at
+        if self.wrong is not None:return self.wrong # Until Sync has found it, nothing jumps.
         if found and found[1]==self.print_() and not (f and f.fresh and f.parts):
             return next((b for a,b in reversed(found[0]) if a<=pos*1000),found[0][0][1])/1000
         if not f:return None
@@ -582,10 +602,15 @@ class Panel:
             self.version=version;self.feel=feelings(self.lyrics) if version else None;self.page=0;self.voice.run=[];self.gone=self.held=None
             extra=d['duration']-self.lyrics.made;self.follower=Follower(self.lyrics,extra) if self.lyrics.made and self.lyrics.cues and extra>0 else None
             if self.follower:self.follower.fresh=d['video'] not in self.prefs.get('found',{})
-            self.kept_words=None;self.finder.reset(self.lyrics,(-FAR,max(FAR,extra+15) if self.lyrics.made else FAR),max(0,extra) if self.lyrics.made else 0.)
+            if self.syncing is not None and now-self.syncing>1:self.syncing=self.wrong=None # Another song came.
+            far=max(FAR,self.lyrics.near+15)
+            self.kept_words=None;self.finder.reset(self.lyrics,(-far,max(far,extra+15) if self.lyrics.made else far),max(0,extra) if self.lyrics.made else 0.,self.wrong)
             self.recall(d)
+            first=self.lyrics.first() if self.lyrics.cues else 0
+            # Without a word, a long intro looks as if there were no lyrics.
+            if first-positions(d,time.time())>8 and self.syncing is None:self.tip='Lyrics ready  ·  First words at '+clock(first);self.until=now+5
             if self.lyrics.near:self.tip='Other version of this song  ·  Nadi listens for the right timing';self.until=now+7
-        pos=positions(d,time.time());duration=d['duration']
+        pos=positions(d,time.time());duration=d['duration'];self.synced(now)
         self.listen_in(d,pos,now);self.follow(d,pos,now);delay=self.delay(d)
         look=self.prefs.get('catalog',True) and duration>=SHORTEST and not d['film']
         coming=look and self.upcoming(d,now)

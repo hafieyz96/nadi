@@ -23,6 +23,8 @@ STRONG=8. # Evidence for a line that is surely sung, in natural logarithms. Othe
 MOST=14.
 SURE=11. # Lead over all other places
 NEAR=2.5 # Seconds. Places closer than this are the same one, and are told apart by the beginning of the line.
+ASKED=4. # The same, when the user asks for it with the Sync button and a line is surely heard
+PATIENT=25. # Seconds that such a search may take
 SMALL=.6 # Lyrics that are off by less stay as they are. voice.py does the rest.
 TONGUES='en ms id es pt fr de it tl ja ko zh hi ta ar th ru tr vi nl sv pl'.split()
 
@@ -117,7 +119,7 @@ class Model:
             out.append((f/50,float(np.mean([sight[k,max(0,(f if k==i else first[k])-5):last[k]+6].sum() for k in mine]))))
         return out
 
-def places(looks,cues,low,high,np,hint=None):
+def places(looks,cues,low,high,np,hint=None,near=None):
     """(place, lead over all others) of the song in the video: its seconds behind the video. looks: [(start,{text: evidence})]."""
     from kinetic import lasts
     tried=np.arange(low,high+STEP,STEP);total=np.zeros(len(tried));by={}
@@ -130,6 +132,8 @@ def places(looks,cues,low,high,np,hint=None):
             # A line that is whole in this sound should be heard, and one that is not in it should not. Half a line says little.
             total+=np.clip((seen-.55)/.35,0,1)*max(-3.,min(MOST,e))-np.clip((.4-seen)/.3,0,1)*max(0.,min(MOST,e)-4.5)
     if hint is not None:total+=3*(np.abs(tried-hint)<1.5)
+    # A chorus fits in many places. The one that is not far off is the likely one.
+    if near is not None:total-=np.minimum(5,.1*np.abs(tried-near))
     top=total.max();here=np.flatnonzero(total>=top-.5);k=here[len(here)//2] if tried[here[-1]]-tried[here[0]]<NEAR else int(total.argmax())
     rest=total[np.abs(tried-tried[k])>NEAR]
     return float(tried[k]),float(top-(rest.max() if len(rest) else 0))
@@ -137,12 +141,13 @@ def places(looks,cues,low,high,np,hint=None):
 class Finder:
     """Listens beside the display. parts: [(from this second of the video, seconds that the song is behind the video)]."""
     def __init__(self,model=None):
-        self.model=model;self.able=bool(model) or (FOLDER/'words.onnx').is_file();self.lock=threading.Lock();self.thread=None;self.closed=False;self.reset()
-    def reset(self,lyrics=None,range_=(-FAR,FAR),hint=0.):
-        """Start with other lyrics, or none."""
+        self.model=model;self.able=bool(model) or (FOLDER/'words.onnx').is_file();self.lock=threading.Lock();self.thread=None;self.closed=False;self.learned=None;self.reset()
+    def reset(self,lyrics=None,range_=(-FAR,FAR),hint=0.,asked=None):
+        """Start with other lyrics, or none. asked: the user says that this place, in seconds, is wrong. Search in what was just heard."""
         with self.lock:
             self.job=object();self.lyrics=lyrics if lyrics and lyrics.cues else None;self.range=range_;self.hint=hint
-            self.sound=deque();self.end=None;self.parts=[];self.looks=[];self.looked=-99.;self.misses=self.vain=0;self.sure=False;self.heard={};self.tried={};self.traced=-99.
+            if asked is None:self.sound=deque();self.end=None
+            self.asked=asked;self.parts=[];self.looks=[];self.looked=-99.;self.misses=self.vain=0;self.sure=False;self.heard={};self.tried={};self.traced=-99.
             self.given={i for i,c in enumerate(self.lyrics.cues) if c.words} if self.lyrics else set()
     def hear(self,pos,data):
         """data: 16-bit sound at 44100 Hz that ended at this second of the video."""
@@ -183,13 +188,15 @@ class Finder:
                 if not lyrics or end is None or have<LOOK:continue
                 if mine is job and self.sure and end-self.traced>=PACE:self.traced=end;self.trace(job,lyrics,end)
                 if end-self.looked<(CALM if self.sure else HOP+min(3.,self.vain*.25)):continue
-                if mine is not job:self.learn(lyrics);mine=job;continue
+                if mine is not job:self.learn(lyrics);mine=job;self.looked=-99.;continue
+                if self.asked is not None and not self.looks and not self.sure and self.search(job,lyrics,end):continue
                 self.look(job,lyrics,end)
         except Exception as exc: # Without it Nadi works as before.
             self.able=False;print('words: %r'%exc,file=sys.stderr,flush=True)
     def learn(self,lyrics):
         """What every line is worth without any voice, and which language it is."""
-        m=self.model;texts={}
+        m=self.model;texts={};same=[c.text for c in lyrics.cues]
+        if self.learned==same:return
         for c in lyrics.cues:
             t=m.tokens.of(c.text)[:LONGEST] if c.text else []
             if len(t)>2:texts[c.text]=t
@@ -197,10 +204,30 @@ class Finder:
         some=[n for t in list(self.texts.values())[:4] for n in t][:40]
         if not some:self.tongue='en';self.empty={};return
         known=[t for t in TONGUES if t in m.tongue];s=m.score(nothing,[some]*len(known),known);self.tongue=known[s.index(max(s))]
-        self.empty=dict(zip(self.texts,m.score(nothing,list(self.texts.values()),self.tongue)))
+        self.empty=dict(zip(self.texts,m.score(nothing,list(self.texts.values()),self.tongue)));self.learned=same
     def compare(self,sound,texts):
         s=self.model.score(self.model.hear(sound),[self.texts[t] for t in texts],self.tongue)
         return {t:v-self.empty[t] for t,v in zip(texts,s)}
+    def search(self,job,lyrics,end):
+        """After a press of Sync: go back through the sound of the last seconds until it is clear where the song is. True when it is."""
+        self.looked=end;looks=[]
+        if not self.texts:return False
+        for back in (0,6,12,3,9,15,18):
+            start=end-LOOK-back;sound=self.piece(start) if start>0 else None
+            if sound is None or len(sound)<(LOOK-.1)*RATE or float((sound**2).mean())<1e-6:continue
+            found=self.compare(sound,list(self.texts));looks=sorted([*looks,(start,found)],key=lambda x:x[0])
+            if self.job is not job:return True
+            if self.settled(job,looks,lyrics,end,SURE if back<12 else ASKED):return True
+        self.looks=[l for l in looks if max(l[1].values())>=STRONG*.75];return False
+    def settled(self,job,looks,lyrics,end,lead_):
+        """Take the place that these looks give, for the Sync button, when it leads by so much."""
+        if max(max(f.values()) for _,f in looks)<STRONG:return False
+        d,lead=places(looks,lyrics.cues,*self.range,self.model.np,near=self.asked);self.note(end,looks[-1][1],d,lead)
+        if lead<lead_:return False
+        with self.lock:
+            if self.job is not job:return True
+            self.looks=looks[-4:];self.parts=[(0.,d)];self.sure=True;self.misses=0;self.traced=-99.;self.asked=None
+        return True
     def look(self,job,lyrics,end):
         start=end-LOOK;sound=self.piece(start);self.looked=end
         if sound is None or not self.texts or float((sound**2).mean())<1e-6:return
@@ -217,6 +244,7 @@ class Finder:
         if best>=STRONG*.75 or self.looks:self.looks=[*self.looks[-7:],(start,found)]
         if best<STRONG*.75:self.vain+=1;self.note(end,found);return
         self.vain=0
+        if self.asked is not None:self.settled(job,self.looks,lyrics,end,ASKED);return
         d,lead=places(self.looks,cues,*self.range,self.model.np,self.hint if now is None else now)
         self.note(end,found,d,lead)
         if lead<SURE or self.job is not job:return

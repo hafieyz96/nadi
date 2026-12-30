@@ -42,6 +42,10 @@ Nadi hears the finished mix, not each instrument alone, so it guesses. In tests 
 
 Nadi listens for the voice and moves the lyrics when they are half a second or more off. The first time this takes about one to two minutes of a song; after that the song starts right. It only does so when it is sure: in a test with ten songs it was sure for five, and left the others as they were. − and + always win. Click the time between them for Auto.
 
+Lyrics still off? Press *Sync* (or L) while someone sings, or just after. The Windows app then goes back through the sound of the last seconds, up to 24, compares it with every line of the lyrics, and moves them to the right place. If it recognises no words, it listens for up to 25 seconds more and then says so. In a browser, Sync starts the slower listening again.
+
+Nadi also looks for lyrics by the name of the song alone: labels such as *(Official Video)* do not count, and in the Windows app a video with another length than the record, or a live recording, gets the lyrics of the record, matched to the voice.
+
 A music video is often longer than the song: a story before the music, or a scene in the middle. Nadi then listens for where the song is, and shows no lyrics before it knows: usually after the first lines, and the next time from the start. In tests with five such videos the lyrics came in at the right place, one of them with a doubt of a second. A line leaves the screen when its words are done and the voice is gone. In dense music a guitar can pass for a voice, so a line stays four seconds at most.
 
 ## One video, many songs

@@ -45,3 +45,11 @@ assert o([1.,1.4],[],.7,3.,'ku pergi')==1. and o([.1,5.],[],.7,2.,'ku pergi')==2
 play(17.3);heard={finder.lyrics.cues[i].text:(v,rel) for i,(v,rel) in finder.heard.items()};print(heard);assert len(heard)>=8,len(heard)
 v,rel=heard['would light up here and there'];real=[t+1+17.3 for t in (2.56,2.72,3.,3.26,3.5,3.66)]
 off=[round(v+r-t,2) for r,t in zip(rel,real)];print('off by',off);assert max(map(abs,off))<.25,off
+
+# The Sync button: the lyrics are off by 9 s, the user presses, and the sound of the last seconds is enough. No second of new sound is needed.
+play(17.3);kept=[list(finder.sound),finder.end];finder.sound.clear();finder.sound.extend(kept[0]);finder.end=kept[1]
+import time
+for wrong_ in (8.,26.):
+    finder.reset(lyrics(),asked=wrong_);finder.learn(finder.lyrics);began=time.monotonic();ok=finder.search(finder.job,finder.lyrics,finder.end)
+    print('Sync from',wrong_,'found',finder.parts,'in %.1f s'%(time.monotonic()-began));assert ok and abs(finder.parts[-1][1]-17.3)<1.2 and finder.asked is None
+finder.reset(wrong,asked=0.);finder.learn(wrong);assert not finder.search(finder.job,wrong,finder.end) and not finder.parts

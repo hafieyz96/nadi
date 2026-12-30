@@ -149,19 +149,26 @@ def fetch(path,kind,limit,form='application/json'):
         if not isinstance(data,kind):raise ValueError()
         return data
 
-def together(jobs):
-    """The results of all jobs, which run at the same time. One that fails does no harm while another has an answer."""
-    done=[None]*len(jobs)
+PATIENCE=4.5 # Seconds that several questions together may take. What has come by then must do.
+def together(jobs,enough=None,patience=PATIENCE):
+    """(results of all jobs, whether all of them answered). They run at the same time. One that fails does no harm while another has an answer.
+    enough(results): these will do. The others get a moment more, because the more files, the better the choice."""
+    done=[None]*len(jobs);began=time.monotonic();since=None
     def run(i):
         try:done[i]=(jobs[i](),None)
         except (ValueError,OSError,HTTPException) as exc:done[i]=(None,exc)
-    helpers=[threading.Thread(target=run,args=(i,),daemon=True) for i in range(1,len(jobs))]
-    for h in helpers:h.start()
-    if jobs:run(0)
-    while None in done:time.sleep(.02)
-    good=[r for r,exc in done if exc is None]
-    if jobs and not good:raise done[0][1]
-    return good
+    for i in range(len(jobs)):threading.Thread(target=run,args=(i,),daemon=True).start()
+    seen=-1
+    while None in done:
+        now=time.monotonic();here=[d for d in done if d]
+        if enough and since is None and len(here)!=seen:
+            seen=len(here)
+            if enough([d[0] for d in here if d[1] is None]):since=now
+        if since is not None and now-since>.6 or now-began>patience:break
+        time.sleep(.02)
+    here=[d for d in done if d];good=[r for r,exc in here if exc is None]
+    if jobs and not good:raise here[0][1] if here else TimeoutError()
+    return good,len(good)==len(jobs)
 
 def timecode(ms):
     return '%02d:%02d.%03d'%(ms//60000,ms//1000%60,ms%1000)
@@ -310,9 +317,20 @@ def performer(title,duration,records,hint=''):
         if any(len(mine&said(k))<.5*min(len(mine),len(said(k))) for k in found if k!=best):return ''
     return found[best][0][1]
 
-def lookup(artist,title,duration,target=None,video='',raw='',hint=None):
-    """hint is the name of the video when the song is one of many in it."""
-    data=[]
+BRACKET=re.compile(r'\s*(?:\[[^\]]*\]|\([^)]*\)|（[^）]*）|【[^】]*】)')
+# Such a recording has other words, or none.
+CHANGED=re.compile(r'(?:remix|instrumental|karaoke|mashup|medley|parodi|parody|reaction|tutorial|practice|dj|nightcore|cover|reprise)$')
+def simpler(artist,title,text,listens):
+    """(title, text) without what stands in brackets, when the words of the song are the same without it. None when there is nothing to drop.
+    Another performance has other timing, so its brackets only go when Nadi can listen for the words."""
+    drop=(BRACKET if listens else OTHER);plain=' '.join(drop.sub(' ',text).split());short=' '.join(drop.sub(' ',title).split())
+    if plain==' '.join(text.split()) or not words(short) or not words(plain) or any(VERSION.match(w) for w in words(plain)):return None
+    if any(CHANGED.match(w) for w in words(' '.join(m[0] for m in drop.finditer(text)))):return None
+    return short,plain
+
+def lookup(artist,title,duration,target=None,video='',raw='',hint=None,listens=False):
+    """hint is the name of the video when the song is one of many in it. listens: Nadi can recognise sung words, so any recording of the song will do."""
+    data=[];search=lambda ask:fetch('https://lrclib.net/api/search?'+urlencode(ask),list,4*1024*1024);whole=True
     if hint is not None and not artist:
         data=fetch('https://lrclib.net/api/search?'+urlencode({'q':title[:120]}),list,4*1024*1024)
         artist=performer(title,duration,data,hint)
@@ -329,14 +347,22 @@ def lookup(artist,title,duration,target=None,video='',raw='',hint=None):
     asks=list(questions(artist,title,text))
     # Lists write both Artist - Song and Song - Artist, so a search that does not say which is which goes first.
     if hint is not None:asks.sort(key=lambda a:'q' not in a)
-    fits=lambda:any(k<2 for k,_,_ in matches(artist,title,song,data,text)[0])
+    flat=lambda lists:[r for rows in lists for r in rows]
+    fits=lambda more=():any(k<2 for k,_,_ in matches(artist,title,song,data+flat(more),text)[0])
+    plain=simpler(artist,title,text,listens)
     # The exact question and the free one go out together: who has the answer first saves the wait for the other.
     if not fits():
         first=[a for a in asks if 'q' not in a][:1]+[a for a in asks if 'q' in a][:1]
-        for rows in together([lambda a=a:fetch('https://lrclib.net/api/search?'+urlencode(a),list,4*1024*1024) for a in first]):data+=rows
-        for ask in asks:
-            if fits():break
-            if ask not in first:data+=fetch('https://lrclib.net/api/search?'+urlencode(ask),list,4*1024*1024)
+        rows,whole=together([lambda a=a:search(a) for a in first],fits);data+=flat(rows)
+        if not fits():
+            # All other questions at once, too: nobody waits for one after the other while the song plays.
+            more=[a for a in asks if a not in first]
+            if plain:more+=[a for a in questions(artist,*plain) if a not in first and a not in more][:3]
+            jobs=[lambda a=a:search(a) for a in more[:6]]
+            if target:jobs.append(lambda:netease(artist,title,song,text,query(text)))
+            if jobs:
+                try:rows,all_=together(jobs,fits);data+=flat(rows);whole=whole and all_
+                except (ValueError,OSError,HTTPException):whole=False # The first questions were answered.
     if target:
         def pick(rows,slack=2):
             # Without its spoken parts the video should be as long as the recording.
@@ -345,21 +371,18 @@ def lookup(artist,title,duration,target=None,video='',raw='',hint=None):
             return (choose(artist,title,duration,rows,text,slack) if cuts else None),[]
         best,used=pick(data)
         if not best:
-            try:data=data+netease(artist,title,song,text,query(text))
-            except (ValueError,OSError,HTTPException):pass # An extra. LRCLIB has already answered.
-            best,used=pick(data)
-            if not best:best,used=pick(data,NEAR)
-            plain=OTHER.sub(' ',text)
-            if not best and plain!=text and not any(VERSION.match(w) for w in words(plain)):
+            best,used=pick(data,NEAR)
+            if not best and plain:
                 # Nobody wrote down this version. The words are the same, and Nadi listens for when they are sung.
-                for ask in list(questions(artist,OTHER.sub(' ',title).strip(),plain))[:4]:data=data+fetch('https://lrclib.net/api/search?'+urlencode(ask),list,4*1024*1024)
-                best=choose(artist,OTHER.sub(' ',title).strip(),song,data,plain,60);used=[]
+                best=choose(artist,plain[0],song,data,plain[1],60);used=[]
                 if best:best=(best[0],max(3,best[1]),best[2])
         made=recording(artist,title,song,data,text,best[0] if best else '')
         if made:
             whole=choose(artist,title,made,data,text)
             if whole:best=whole;used=[]
             elif not best:made=0
+        # A shorter cut, or a video with a scene. The words are the same here, too.
+        if not best and listens:best,used=choose(artist,title,song,data,text,45),[]
         if best:
             lyric,delta,singer=best;lyric=lend(lyric,artist,title,data,text)
             # follow.py finds where the recording is in a longer video.
@@ -371,17 +394,19 @@ def lookup(artist,title,duration,target=None,video='',raw='',hint=None):
             part.write_text(lyric,encoding='utf-8')
             part.replace(target)
             return 'Lyrics saved'
+        if not whole:raise TimeoutError() # Someone did not answer. That does not mean that there are none.
     return availability(artist,title,song,data,text)
 
 class Catalog:
     def __init__(self,folder=None):
         self.folder=Path(folder) if folder else None
         self.current=None
-        self.pending=None
-        self.result=None
+        self.pending=set() # Songs that are asked for now. A new song does not wait for the last one.
+        self.results=[]
         self.cache={}
         self.raw={} # What the player calls it, and the video it is a part of.
-        self.retry=0
+        self.retry=0;self.failed=0 # Times in a row without an answer
+        self.listens=False # Can Nadi recognise sung words?
 
     def target(self,key):
         artist,title=canonical(key[0])[:80].strip(),canonical(key[1])[:80].strip()
@@ -401,28 +426,31 @@ class Catalog:
 
     def background(self,key):
         try:
-            result=lookup(*key[:3],self.target(key),key[3],*self.raw.get(key,('',None)))
-            self.result=(key,result,0)
+            result=lookup(*key[:3],self.target(key),key[3],*self.raw.get(key,('',None)),self.listens)
+            self.failed=0;self.results.append((key,result,0))
         except HTTPError as exc:
             retry=exc.headers.get('Retry-After','')
-            self.result=(key,'LRCLIB  ·  Will try again soon',int(retry) if retry.isdecimal() and len(retry)<9 else 60)
+            self.results.append((key,'LRCLIB  ·  Will try again soon',int(retry) if retry.isdecimal() and len(retry)<9 else 60))
         except (ValueError,OSError,HTTPException):
-            self.result=(key,'LRCLIB  ·  Connection failed',45)
+            # Most of the time the next try works.
+            self.failed+=1;self.results.append((key,'LRCLIB  ·  Connection failed',(3,10,45)[min(self.failed,3)-1]))
 
+    def again(self):
+        """Forget that nothing was found, and ask once more."""
+        self.cache.clear();self.retry=self.failed=0
     def status(self,artist,title,d,now):
         key=(artist,title,round(d['duration']),d.get('video',''))
         # A title without an artist is only looked up when it says that it is a song.
         if not title or not 1<=key[2]<=3600 or not artist and not (key[3] and (d.get('whole') or SONG.search(d.get('title','')))):
             self.current=None
             return 'No lyrics yet'
-        if self.result is not None:
-            done,message,delay=self.result
-            self.result=None
-            self.pending=None
-            if delay:self.retry=now+max(10,delay)
+        while self.results:
+            done,message,delay=self.results.pop(0)
+            self.pending.discard(done)
+            if delay:self.retry=now+delay
             # A saved file speaks for itself. If it is deleted later, look it up again.
             if message!='Lyrics saved' or not self.find(done):
-                self.cache[done]=(now+(max(delay,10) if delay else 21600),message)
+                self.cache[done]=(now+(delay or 21600),message)
             if len(self.cache)>128:self.cache.pop(next(iter(self.cache)))
         if key!=self.current:
             self.current=key;self.raw={key:(d.get('title',''),d['whole']['name'] if d.get('whole') else None)}
@@ -430,9 +458,9 @@ class Catalog:
         cached=self.cache.get(key)
         if cached and cached[0]>now:return cached[1]
         if now<self.retry:return 'LRCLIB  ·  Will try again soon'
-        if self.pending!=key and not d['running']:return 'No lyrics yet'
-        if now>=self.ready and self.pending is None:
-            self.pending=key
+        if key not in self.pending and not d['running']:return 'No lyrics yet'
+        if now>=self.ready and key not in self.pending and len(self.pending)<3:
+            self.pending.add(key)
             threading.Thread(target=self.background,args=(key,),daemon=True).start()
         return 'LRCLIB  ·  Finding lyrics…'
 
