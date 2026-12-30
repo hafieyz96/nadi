@@ -41,6 +41,12 @@ class Media(unittest.TestCase):
         self.assertEqual(media.convert(said(app='Chrome',browser='Google Chrome'))['app'],'Chrome')
         self.assertEqual(media.convert(said(app='Spotify.exe',browser=''))['app'],'Spotify')
         self.assertIsNotNone(media.convert(said(browser=5)))
+    def test_labels(self):
+        for t in ('(Official Musik Video)','[Official Muzik Video]','(Official Musik Video) HD','| Official Musik Video','(Musik Video Official)','Official Musik Video','(Video Muzik Rasmi)',
+                '(Official Lyric Video) 4K','OFFICIAL M/V','(Lirik Rasmi)','(Video Klip Official)','- Official Lirik Video','(Official Music Video) (4K)','[MV]','(Audio)'):
+            self.assertEqual(engine.song('Band - Song '+t),('Band','Song'),t)
+        for t in ('Song (Live)','Radio Video','Video Killed The Radio Star','New Music','Full Moon (Remix)'):self.assertEqual(engine.song('Band - '+t),('Band',t))
+        self.assertEqual(engine.song('Lirik - Video'),('Lirik','Video'))
     def test_split(self):
         for app,title,artist,want in (('Spotify.exe','Bohemian Rhapsody - Live at Wembley','Queen',('Queen','Bohemian Rhapsody (Live at Wembley)')),):
             self.assertEqual(engine.song(media.heading(app,title,artist,'x')),want)

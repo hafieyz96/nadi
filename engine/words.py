@@ -5,7 +5,7 @@ It gets every line of the lyrics and says how much better the line fits these se
 The right line stands far above the others, so a few seconds of singing tell where the song is, whatever the video shows
 before it. The sound stays in memory for some seconds. It is not saved and not sent.
 The browser has no such model. There voice.py and follow.py do it alone."""
-import base64,re,sys,threading,time
+import base64,json,os,re,sys,threading,time
 from collections import deque
 from pathlib import Path
 
@@ -168,16 +168,17 @@ class Finder:
         if self.sure: # Is it still where it was?
             near={c.text for c in cues if c.text in self.texts and c.start+now<end and c.start+now>start-8};whole=[c.text for c in cues if c.text in self.texts and c.start+now>start-.3 and c.start+now+min(3,.12*len(c.text))<end]
             if not whole:return
-            found=self.compare(sound,list(near|set(whole)))
+            found=self.compare(sound,list(near|set(whole)));self.note(end,found,now,0)
             if max(found.values())>=STRONG*.75:self.misses=0;self.looks=[*self.looks[-3:],(start,found)];return
             self.misses+=1
             if self.misses<2:self.looked=end-CALM+2.5;return
             self.looks=[];self.sure=False # A scene without the song, or another part of it. Search again.
         found=self.compare(sound,list(self.texts));best=max(found.values())
         if best>=STRONG*.75 or self.looks:self.looks=[*self.looks[-7:],(start,found)]
-        if best<STRONG*.75:self.vain+=1;return
+        if best<STRONG*.75:self.vain+=1;self.note(end,found);return
         self.vain=0
         d,lead=places(self.looks,cues,*self.range,self.model.np,self.hint if now is None else now)
+        self.note(end,found,d,lead)
         if lead<SURE or self.job is not job:return
         d=self.exact(cues,d,found,start,end)
         with self.lock:
@@ -187,6 +188,12 @@ class Finder:
                 # The song stood still, or the viewer jumped over a scene.
                 self.parts=[p for p in self.parts if p[0]<start-1] or [];self.parts.append((max(0.,start-2) if self.parts else 0.,d))
             self.sure=True;self.misses=0
+    def note(self,end,found,d=None,lead=0):
+        """For tests with real songs: with NADI_LOG set, every look goes to that file."""
+        if not os.environ.get('NADI_LOG'):return
+        best=sorted(found.items(),key=lambda x:-x[1])[:3]
+        with open(os.environ['NADI_LOG'],'a',encoding='utf-8') as f:
+            f.write(json.dumps(dict(at=round(end,1),sure=self.sure,shift=d if d is None else round(d,2),lead=round(lead,1),best=[(t,round(v,1)) for t,v in best]),ensure_ascii=False)+'\n')
     def exact(self,cues,d,found,start,end):
         """The place by the beginning of the clearest lines: once their first word is cut off, they fit much worse."""
         np=self.model.np;out=[]

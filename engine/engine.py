@@ -101,9 +101,15 @@ def positions(d,now):
 def clock(t):return '%d:%02d'%divmod(int(t),60)
 
 MUSIC=r'(?:official\s+(?:(?:music|lyrics?|lirik|karaoke)\s+)?(?:video|audio|lyrics?|lirik|mv)|lyrics?(?:\s+video)?|(?:versi\s+)?lirik(?:\s+(?:video|lagu))?|video lirik|mu[sz]ik? video(?:\s+rasmi)?|karaoke|kinetic typography|visuali[sz]er)'
+# Labels are written in many ways and languages. So it is the single words that count, and one of them must be about a video or its lyrics.
+LABEL=r'(?:official|offical|oficial|rasmi|music|mu[sz]i[kc]?|m[uú]sica|full|new|with|dengan|video|videoclip|clip|klip|mv|m/v|audio|lyrics?|lirik|hd|hq|uhd|4k|1080p|720p)'
+LABELS=re.compile(r'(?i)\s*(?:[\[(（【]\s*(?=[^\])）】]*\b(?:official|rasmi|video|clip|klip|mv|m/v|audio|lyrics?|lirik|hd|hq|4k)\b)%s(?:[\s/|,&+-]+%s)*\s*[\])）】]|(?<=\s)(?=[^\[(]*\b(?:video|videoclip|klip|mv|m/v|audio|lyrics?|lirik)\b)(?:[|–—-]\s*)?%s(?:\s+%s)+|[|–—]\s*%s|(?<=[\])）】])\s*(?:hd|hq|4k))\s*$'%((LABEL,)*5))
+def unlabel(title):
+    while (short:=LABELS.sub('',title)).strip(' -|') and short!=title:title=short
+    return title
 def song(title):
     suffix=r'(?i)(?:\s*(?:[\[(]'+MUSIC+r'[\])]|[|–—-]\s*'+MUSIC+r'))+\s*$'
-    title=re.sub(r'^\(\d+\)\s+','',title.strip())
+    title=unlabel(re.sub(r'^\(\d+\)\s+','',title.strip()))
     title=re.sub(r'(?i)(?:\s+[|–—-]\s+[\[(]?'+MUSIC+r'[\])]?)+\s*$','',title)
     artist,_,track=re.sub(r'\s+[–—-]\s+',' - ',title).rpartition(' - ')
     if re.search(suffix,artist):artist,track=track,artist
