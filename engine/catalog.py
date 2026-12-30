@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
-from lyrics import Lyrics
+from lyrics import Lyrics,seconds
 try:import yaml
 except ImportError:yaml=None
 
@@ -19,12 +19,16 @@ def canonical(value):
 LABEL=re.compile(r'(?i)\s*[\[(]\s*(?:(?:official|original|animated|music|muzik|rasmi|lagu|lyrics?|lyrical|lirik|versi lirik|color coded|video|audio|clip|klip|karaoke|with|visuali[sz]er|explicit|hd|hq|uhd|4k|1080p|m/?v)\b[\s/|,.-]*)+[\])]')
 GUEST=re.compile(r'(?i)\s*[\[(]\s*(?:feat|ft|featuring)\b[^\])]*[\])]|\s+(?:feat\.|ft\b\.?|featuring\b)\s*[^\[(]+')
 
+# These say that it is the usual recording of a song, not another one.
+PLAIN=r'(?:(?:first|1st|original|official|album|studio|single|full|main)\s+versi(?:on|e)?|versi\s+(?:asal|asli|original|pertama|penuh|album|studio|full))'
+USUAL=re.compile(r'(?i)\s*[\[(]\s*'+PLAIN+r'\s*[\])]|(?:\s+-)?\s+\b'+PLAIN+r'\s*$')
+OTHER=re.compile(r'(?i)\s*[\[(][^\])]*\b(?:version|versi|ver)\b[^\])]*[\])]')
 def bare(value):
     """Drop video labels and guest credits. (Live) or (Remix) stay: they are other recordings."""
     # YouTube wraps @handles in invisible direction marks.
     value=''.join(c for c in value if unicodedata.category(c)!='Cf')
     value=re.sub(r'(?<!\w)@(?=\w)','',value)
-    text=' '.join(GUEST.sub(' ',LABEL.sub(' ',value)).split()) or value.strip()
+    text=' '.join(GUEST.sub(' ',LABEL.sub(' ',USUAL.sub(' ',value))).split()) or value.strip()
     return re.sub(r'^["“”](.+)["“”]$',r'\1',text)
 
 def credits(artist):
@@ -70,9 +74,9 @@ def within(small,big):
 
 def same(video,artist,track):
     """Does this video title name the artist and the track, and no other version of it?"""
-    text=re.sub(r'(?i)\bversi lirik\b','lirik',video)
+    text=USUAL.sub(' ',re.sub(r'(?i)\bversi lirik\b','lirik',video))
     text=''.join(c for c in GUEST.sub(' ',text) if unicodedata.category(c)!='Cf')
-    track=re.sub(r'(?i)\s+-\s+topic$','',track);artist=re.sub(r'(?i)\s+-\s+topic$','',artist)
+    track=re.sub(r'(?i)\s+-\s+topic$','',track);artist=re.sub(r'(?i)\s+-\s+topic$','',artist);track=USUAL.sub(' ',track).strip() or track
     # Someone saved the lyrics under the name of the video itself.
     if len(words(track))>3 and words(track)==words(video):return True
     parts=[[w for w in p if w not in HONORIFIC] for p in pieces(text)]
@@ -105,7 +109,7 @@ def same(video,artist,track):
 def query(video):
     """The title without labels, for a free search."""
     text=''.join(c for c in video if unicodedata.category(c)!='Cf')
-    return ' '.join(w for p in pieces(GUEST.sub(' ',text)) for w in p if w not in NOISE and w not in HONORIFIC)
+    return ' '.join(w for p in pieces(GUEST.sub(' ',USUAL.sub(' ',text))) for w in p if w not in NOISE and w not in HONORIFIC)
 
 def matches(artist,title,duration,records,video='',slack=2):
     """Same song within two seconds, as (kind,delta,id), word timing first."""
@@ -211,6 +215,25 @@ def choose(artist,title,duration,records,video='',slack=2):
     best=min(options,key=lambda o:(abs(o[2]-middle)>1,o[0],abs(o[2]-middle),o[1]))
     return best[3],best[1],rows[best[4]]['artistName']
 
+def lend(text,artist,title,records,video=''):
+    """Give lines without word times those of the same line in another file of this song, which is sung much the same."""
+    mine=Lyrics(text).cues
+    if any(c.words for c in mine):return text
+    known={};video=video or (artist+' - '+title if artist else title)
+    for row in records:
+        if not isinstance(row,dict) or not all(isinstance(row.get(k),str) for k in ('artistName','trackName')) or not row.get('lyricsfile') or not same(video,row['artistName'],row['trackName']):continue
+        for c in Lyrics(word_lrc(row['lyricsfile'])).cues:
+            if len(c.words)>1:known.setdefault(canonical(c.text),[t-c.start for t,_,n in c.words if n])
+    if not known:return text
+    out=[]
+    for line in text.splitlines():
+        m=re.match(r'^\[(\d+(?::\d+)+(?:[.,]\d+)?)\](.*)$',line);said=m[2].split() if m else [];rel=known.get(canonical(m[2])) if m else None
+        if rel and len(rel)==len(said):
+            start=seconds(m[1]);room=next((c.start for c in mine if c.start>start),start+60)-start;fit=min(1,room*.95/max(.1,rel[-1]+.3))
+            line='[%s]'%m[1]+' '.join('<%s>%s'%(timecode(round(1000*(start+max(0,t)*fit))),w) for t,w in zip(rel,said))
+        out.append(line)
+    return '\n'.join(out)
+
 EXTRA=8,.5 # Seconds that a video must be longer than the recording to count as a longer cut of it, and the part of it that may be extra.
 def recording(artist,title,duration,records,video='',text=''):
     """The length of the recording that these lyrics are timed for, or 0 when they fit the video as far as anyone can tell.
@@ -255,7 +278,7 @@ def netease(artist,title,duration,video,text):
         if isinstance(lyric,str):found.append(dict(row,syncedLyrics=CREDIT.sub('',lyric)))
     return found
 
-EDITION=3 # Goes up when Nadi learns to choose better. Lyrics that an older one saved are looked up once more.
+EDITION=4 # Goes up when Nadi learns to choose better. Lyrics that an older one saved are looked up once more.
 NEAR=8 # Seconds. Such a version is still used when nothing fits better, with a note that it may be off.
 def questions(artist,title,text):
     """LRCLIB searches from exact to free. It answers with 20 songs at most, so the wording matters."""
@@ -321,13 +344,19 @@ def lookup(artist,title,duration,target=None,video='',raw='',hint=None):
             except (ValueError,OSError,HTTPException):pass # An extra. LRCLIB has already answered.
             best,used=pick(data)
             if not best:best,used=pick(data,NEAR)
+            plain=OTHER.sub(' ',text)
+            if not best and plain!=text and not any(VERSION.match(w) for w in words(plain)):
+                # Nobody wrote down this version. The words are the same, and Nadi listens for when they are sung.
+                for ask in list(questions(artist,OTHER.sub(' ',title).strip(),plain))[:4]:data=data+fetch('https://lrclib.net/api/search?'+urlencode(ask),list,4*1024*1024)
+                best=choose(artist,OTHER.sub(' ',title).strip(),song,data,plain,60);used=[]
+                if best:best=(best[0],max(3,best[1]),best[2])
         made=recording(artist,title,song,data,text,best[0] if best else '')
         if made:
             whole=choose(artist,title,made,data,text)
             if whole:best=whole;used=[]
             elif not best:made=0
         if best:
-            lyric,delta,singer=best
+            lyric,delta,singer=best;lyric=lend(lyric,artist,title,data,text)
             # follow.py finds where the recording is in a longer video.
             head='[nadi:%d]\n[ar:%s]\n'%(EDITION,re.sub(r'[\[\]\n]',' ',singer))+('[made:%d]\n'%made if made else '[near:%.0f]\n'%delta if delta>2 else '')
             lyric=head+''.join('[cut:%.3f-%.3f]\n'%cut for cut in used)+lyric

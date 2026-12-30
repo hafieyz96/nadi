@@ -47,6 +47,21 @@ class Media(unittest.TestCase):
             self.assertEqual(engine.song('Band - Song '+t),('Band','Song'),t)
         for t in ('Song (Live)','Radio Video','Video Killed The Radio Star','New Music','Full Moon (Remix)'):self.assertEqual(engine.song('Band - '+t),('Band',t))
         self.assertEqual(engine.song('Lirik - Video'),('Lirik','Video'))
+        self.assertEqual(engine.song('Biar Putih Tulang - Dinamik -  Trending Lyric Video'),('Biar Putih Tulang','Dinamik'))
+        self.assertEqual(engine.song('Wali Band - Cari Jodoh (Official Music Video) | NAGASWARA'),('Wali Band','Cari Jodoh'))
+        self.assertEqual(engine.song('Dinamik - Biar Putih Tulang (First Version)'),('Dinamik','Biar Putih Tulang'))
+    def test_versions(self):
+        same=catalog.same;v='Dinamik - Biar Putih Tulang '
+        for t in ('(First Version)','(Versi Asal)','[Album Version]','(Original Version)'):self.assertTrue(same(v+t,'Dinamik','Biar Putih Tulang'),t);self.assertEqual(catalog.query(v+t),'dinamik biar putih tulang')
+        for t in ('(Live Version)','(Second Version)','(Acoustic)'):self.assertFalse(same(v+t,'Dinamik','Biar Putih Tulang'),t)
+        row=lambda i,long,start:dict(id=i,artistName='Dinamik',trackName='Biar Putih Tulang',duration=long,syncedLyrics='[00:%02d.00]satu dua tiga\n[00:%02d.00]empat lima'%(start,start+6))
+        with tempfile.TemporaryDirectory() as folder,patch.object(catalog,'fetch',lambda url,*a:[row(5,294,30)] if 'lrclib' in url else {}):
+            f=Path(folder)/'x.lrc';self.assertEqual(catalog.lookup('Dinamik','Biar Putih Tulang (Second Version)',310,f),'Lyrics saved')
+            self.assertEqual(catalog.Lyrics(f.read_text()).near,16)
+    def test_lent_word_times(self):
+        text='[00:10.00]satu dua tiga\n[00:12.00]lain sekali\n';file='lines:\n- start_ms: 50000\n  words:\n  - {start_ms: 50000, text: "Satu "}\n  - {start_ms: 50600, text: "dua "}\n  - {start_ms: 51000, text: tiga}\n'
+        cues=catalog.Lyrics(catalog.lend(text,'A','B',[dict(artistName='A',trackName='B',lyricsfile=file)])).cues
+        self.assertEqual([round(t,2) for t,_,_ in cues[0].words],[10,10.6,11]);self.assertEqual((cues[0].text,cues[1].words),('satu dua tiga',[]))
     def test_split(self):
         for app,title,artist,want in (('Spotify.exe','Bohemian Rhapsody - Live at Wembley','Queen',('Queen','Bohemian Rhapsody (Live at Wembley)')),):
             self.assertEqual(engine.song(media.heading(app,title,artist,'x')),want)

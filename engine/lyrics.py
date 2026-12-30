@@ -23,6 +23,7 @@ class Cue:
     text: str
     words: list
     ends: bool=False # True when the file says where the singing stops.
+    pace: float=1. # How much slower than usual this song is sung, see words.py
 
 def cue(start,end,text,shift=0):
     parts=word.split(text)

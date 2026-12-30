@@ -30,9 +30,16 @@ def shrink(model):
         node('Mul',['x5','x2'],['x6']),node('Mul',['x6','table_size'],['x7']),node('LogSoftmax',['x7'],['x8'],axis=-1),
         node('Unsqueeze',['targets','last'],['x9']),node('GatherElements',['x8','x9'],['x10'],axis=2),node('Squeeze',['x10','last'],['score'])]
     g.initializer.append(numpy_helper.from_array(np.array([-1],np.int64),'last'))
+    # Eight parts of the model follow the voice word by word (OpenAI names them for each model). Where they look tells when a word is sung.
+    cross=[n.output[0] for n in g.node if n.op_type=='Softmax'][1::2];assert len(cross)==6
+    for layer,heads in ((3,[1]),(4,[2,3,7]),(5,[1,2,4,6])):
+        g.initializer.append(numpy_helper.from_array(np.array(heads,np.int64),'heads%d'%layer))
+        tail.append(node('Gather',[cross[layer],'heads%d'%layer],['look%d'%layer],axis=1))
+    tail.append(node('Concat',['look3','look4','look5'],['look'],axis=1))
     kept=[n for n in g.node if not any(n is x for x in gone)];del g.node[:];g.node.extend([*head,*kept,*tail])
     g.input.append(helper.make_tensor_value_info('targets',TensorProto.INT64,['n_audio','n_tokens']))
     del g.output[:];g.output.append(helper.make_tensor_value_info('score',TensorProto.FLOAT,['n_audio','n_tokens']))
+    g.output.append(helper.make_tensor_value_info('look',TensorProto.FLOAT,['n_audio',8,'n_tokens','n_frames']))
     # The memory for a text need not hold the 448 tokens of a long one.
     for i in g.input:
         if 'cache' in i.name:i.type.tensor_type.shape.dim[2].dim_param='n_room'

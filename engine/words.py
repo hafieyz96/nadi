@@ -14,7 +14,8 @@ RATE=16000
 LOOK=6. # Seconds of sound that are compared with the lyrics at once
 HOP=1.5 # Seconds between two looks while the place is not known, and
 CALM=9. # after it is known.
-KEEP=16. # Seconds of sound that are kept
+PACE=2.5 # Seconds between two searches for the times of the words
+KEEP=24. # Seconds of sound that are kept
 LONGEST=22 # Tokens of a line that count
 STEP=.25 # Seconds between two places that are tried
 FAR=45. # Seconds that lyrics may be off
@@ -80,6 +81,42 @@ class Model:
             out+=[float(s[i,3:len(r)-1].sum()) for i,r in enumerate(rows)]
         return out
 
+    def align(self,sound,words,tongue):
+        """(start,trust) of every word in this sound, in seconds, from where the model looks when it reads them. Trust: 0 to 1."""
+        np=self.np;heard=self.hear(sound);head=self.head(tongue);tokens=[];of=[]
+        for i,w in enumerate(words):
+            t=self.tokens.of(w);tokens+=t;of+=[i]*len(t)
+        if not tokens:return []
+        row=head+tokens+[50257];n=len(row);room=np.zeros((6,1,n,512),np.float32)
+        look=self.words_.run(['look'],dict(tokens=np.array([row],np.int64),targets=np.zeros((1,n),np.int64),in_n_layer_self_k_cache=room,in_n_layer_self_v_cache=room,
+            n_layer_cross_k=heard[0],n_layer_cross_v=heard[1],offset=np.zeros(1,np.int64)))[0][0]
+        frames=min(look.shape[2],int(len(sound)/RATE*50));look=look[:,len(head)-1:-1,:frames];sight=look.mean(0) # What the model looks at to say the next token
+        wide=np.pad(look,((0,0),(0,0),(3,3)),mode='edge');look=np.median(np.lib.stride_tricks.sliding_window_view(wide,7,axis=2),axis=3)
+        look=((look-look.mean(1,keepdims=True))/(look.std(1,keepdims=True)+1e-9)).mean(0)
+        # The best way through the table: from token to token, and always forward in time.
+        a,b=look.shape;best=np.full((a+1,b+1),-np.inf);best[0]=0;way=np.zeros((a+1,b+1),np.int8)
+        for i in range(1,a+1): # Row by row. stay: this token goes on for another moment.
+            here,above,row_=best[i],best[i-1],look[i-1]
+            for j in range(1,b+1):
+                new,stay=above[j-1],here[j-1]
+                if stay>new:here[j]=stay+row_[j-1];way[i,j]=1
+                else:here[j]=new+row_[j-1]
+        i,j=a,int(np.argmax(best[a,1:]))+1;first=[0]*a;last=[0]*a
+        while i>0 and j>0:
+            if not last[i-1]:last[i-1]=j
+            first[i-1]=j-1
+            if not way[i,j]:i-=1
+            j-=1
+        out=[]
+        for w in range(len(words)):
+            mine=[i for i,o in enumerate(of) if o==w]
+            if not mine:out.append((None,0.));continue
+            i=mine[0];f,l=first[i],last[i];some=np.convolve(sight[i,f:l],np.ones(3)/3,'same') if l-f>8 else sight[i,f:l]
+            # A pause before a word is not a part of it.
+            if l-f>8:f+=int(np.argmax(some>=.3*some.max()))
+            out.append((f/50,float(np.mean([sight[k,max(0,(f if k==i else first[k])-5):last[k]+6].sum() for k in mine]))))
+        return out
+
 def places(looks,cues,low,high,np,hint=None):
     """(place, lead over all others) of the song in the video: its seconds behind the video. looks: [(start,{text: evidence})]."""
     from kinetic import lasts
@@ -105,7 +142,8 @@ class Finder:
         """Start with other lyrics, or none."""
         with self.lock:
             self.job=object();self.lyrics=lyrics if lyrics and lyrics.cues else None;self.range=range_;self.hint=hint
-            self.sound=deque();self.end=None;self.parts=[];self.looks=[];self.looked=-99.;self.misses=self.vain=0;self.sure=False
+            self.sound=deque();self.end=None;self.parts=[];self.looks=[];self.looked=-99.;self.misses=self.vain=0;self.sure=False;self.heard={};self.tried={};self.traced=-99.
+            self.given={i for i,c in enumerate(self.lyrics.cues) if c.words} if self.lyrics else set()
     def hear(self,pos,data):
         """data: 16-bit sound at 44100 Hz that ended at this second of the video."""
         if not self.able or not self.lyrics:return
@@ -113,7 +151,7 @@ class Finder:
         with self.lock:
             # The viewer jumped, or some sound is missing.
             if self.end is None or abs(pos-long-self.end)>.35:
-                self.sound.clear();self.looked=-99.
+                self.sound.clear();self.looked=self.traced=-99.
                 if self.end is not None and not self.parts:self.looks=[]
                 self.end=pos-long
             self.sound.append(data);self.end+=long
@@ -142,7 +180,9 @@ class Finder:
             while not self.closed:
                 time.sleep(.1)
                 with self.lock:job,lyrics,end,have=self.job,self.lyrics,self.end,sum(map(len,self.sound))/88200
-                if not lyrics or end is None or have<LOOK or end-self.looked<(CALM if self.sure else HOP+min(3.,self.vain*.25)):continue
+                if not lyrics or end is None or have<LOOK:continue
+                if mine is job and self.sure and end-self.traced>=PACE:self.traced=end;self.trace(job,lyrics,end)
+                if end-self.looked<(CALM if self.sure else HOP+min(3.,self.vain*.25)):continue
                 if mine is not job:self.learn(lyrics);mine=job;continue
                 self.look(job,lyrics,end)
         except Exception as exc: # Without it Nadi works as before.
@@ -172,7 +212,7 @@ class Finder:
             if max(found.values())>=STRONG*.75:self.misses=0;self.looks=[*self.looks[-3:],(start,found)];return
             self.misses+=1
             if self.misses<2:self.looked=end-CALM+2.5;return
-            self.looks=[];self.sure=False # A scene without the song, or another part of it. Search again.
+            self.looks=[];self.sure=False;self.traced=end # A scene without the song, or another part of it. Search again.
         found=self.compare(sound,list(self.texts));best=max(found.values())
         if best>=STRONG*.75 or self.looks:self.looks=[*self.looks[-7:],(start,found)]
         if best<STRONG*.75:self.vain+=1;self.note(end,found);return
@@ -180,34 +220,86 @@ class Finder:
         d,lead=places(self.looks,cues,*self.range,self.model.np,self.hint if now is None else now)
         self.note(end,found,d,lead)
         if lead<SURE or self.job is not job:return
-        d=self.exact(cues,d,found,start,end)
         with self.lock:
             if self.job is not job:return
             if now is None:self.parts=[(0.,d)]
-            elif abs(d-now)>SMALL:
+            elif abs(d-now)>(NEAR+.5 if self.heard else SMALL):
+                self.heard={i:h for i,h in self.heard.items() if h[0]<start-1};self.tried={}
                 # The song stood still, or the viewer jumped over a scene.
                 self.parts=[p for p in self.parts if p[0]<start-1] or [];self.parts.append((max(0.,start-2) if self.parts else 0.,d))
-            self.sure=True;self.misses=0
+            self.sure=True;self.misses=0;self.traced=-99.
     def note(self,end,found,d=None,lead=0):
         """For tests with real songs: with NADI_LOG set, every look goes to that file."""
         if not os.environ.get('NADI_LOG'):return
         best=sorted(found.items(),key=lambda x:-x[1])[:3]
         with open(os.environ['NADI_LOG'],'a',encoding='utf-8') as f:
             f.write(json.dumps(dict(at=round(end,1),sure=self.sure,shift=d if d is None else round(d,2),lead=round(lead,1),best=[(t,round(v,1)) for t,v in best]),ensure_ascii=False)+'\n')
-    def exact(self,cues,d,found,start,end):
-        """The place by the beginning of the clearest lines: once their first word is cut off, they fit much worse."""
-        np=self.model.np;out=[]
-        lines=sorted((c for c in cues if found.get(c.text,0)>=STRONG and start-.8<c.start+d<end-2),key=lambda c:-found[c.text])[:2]
-        for c in lines:
-            tries=np.arange(-1.6,2.5,.4);worth=[]
-            for o in tries:
-                x=self.piece(c.start+d+o,LOOK-1);worth.append(None if x is None or len(x)<RATE*1.6 else self.compare(x,[c.text])[c.text])
-            good=[(o,v) for o,v in zip(tries,worth) if v is not None]
-            if len(good)<6:continue
-            top=max(v for _,v in good);low=min(v for o,v in good if o>=good[[v for _,v in good].index(top)][0]);half=top-.4*(top-low)
-            if top-low<6:continue
-            last=max(i for i,(o,v) in enumerate(good) if v>=half)
-            if last+1>=len(good):continue
-            (a,p),(b,q)=good[last],good[last+1];out.append(d+a+(b-a)*(p-half)/max(.1,p-q)-CUT)
-        return float(np.mean(out)) if out and max(out)-min(out)<1.5 else d
-CUT=.3 # Seconds of the first word that may be missing before the line fits worse. Measured with three songs.
+    def trace(self,job,lyrics,end):
+        """Find when every word of the lines that were just sung was sung. That gives the place of each line, and moves the colour with the voice."""
+        cues=lyrics.cues;now=self.shift(end);wide=1.2 if len(self.heard)>1 else 4. # Seconds that the place may still be off
+        with self.lock:begin=self.end-sum(map(len,self.sound))/88200
+        long=lambda i:min(cues[i+1].start if i+1<len(cues) else cues[i].start+9,cues[i].start+1.5+.25*len(cues[i].text))-cues[i].start
+        at=lambda i:self.heard[i][0] if i in self.heard else cues[i].start+self.shift(cues[i].start+now)
+        lines=[i for i,c in enumerate(cues) if c.text in self.texts and i not in self.heard and self.tried.get(i,0)<2 and at(i)-min(wide,1.5)>begin and at(i)+long(i)+wide*.6<end]
+        if not lines:return
+        # Lines that follow each other are read together, with the one before them: the middle of a text is found best.
+        first=lines[0];group=[first]
+        while group[-1]+1<len(cues) and at(group[-1]+1)+long(group[-1]+1)-at(first)<13 and (group[-1]+1 in lines or not cues[group[-1]+1].text):group.append(group[-1]+1)
+        group=[i for i in group if cues[i].text];lead=next((i for i in range(first-1,-1,-1) if cues[i].text),None)
+        if lead is not None and lead in self.heard and at(first)-at(lead)<7 and at(lead)-.4>begin:group.insert(0,lead)
+        a=max(begin,at(group[0])-(.4 if group[0] in self.heard else wide));b=min(end,at(group[-1])+long(group[-1])+wide);sound=self.piece(a,b-a);self.traced=end
+        if sound is None:return
+        words=[w for i in group for w in cues[i].text.split()];found=self.model.align(sound,words,self.tongue);k=0;new=0
+        for i in group:
+            n=len(cues[i].text.split());mine=found[k:k+n];k+=n
+            if i in self.heard:continue
+            good=[t for _,t in mine[1:] or mine];trust=sum(good)/len(good);starts=[f for f,_ in mine]
+            if n>1 and starts[1] is not None and (starts[0] is None or mine[0][1]<.35 or starts[1]-starts[0]>2.5):starts[0]=max(0.,starts[1]-.35) # The first word is found worst.
+            known=[f for f in starts if f is not None]
+            if trust<TRUST or n<2 or not known or known[0]<.04 and a>begin+.1 or abs(a+known[0]-at(i))>wide+1:self.tried[i]=self.tried.get(i,0)+1;continue
+            for w in range(n):
+                if starts[w] is None:starts[w]=starts[w-1] if w else known[0]
+            own=[t for t,_,n in cues[i].words if n] if i in self.given else []
+            if trust<CLEAR and len(own)==n:starts=[starts[0]+t-own[0] for t in own] # The file knows better.
+            if self.job is not job:return
+            self.heard[i]=(round(a+starts[0],2),[round(f-starts[0],2) for f in starts]);new+=1
+        self.note(end,{cues[i].text:self.heard[i][0]-cues[i].start for i in group if i in self.heard},now,-1)
+        if new:self.settle()
+    def settle(self):
+        """Take the place of every line, and the time of its words, from the lines that were heard."""
+        cues=self.lyrics.cues;rows=sorted((v,i,rel) for i,(v,rel) in self.heard.items());parts=[]
+        for v,i,_ in rows:
+            d=v-cues[i].start
+            if not parts or abs(d-parts[-1][1])>.12:parts.append((v-1.,d) if parts else (0.,d))
+        # What comes next is most likely as far off as the last lines were.
+        last=sorted(v-cues[i].start for v,i,_ in rows[-3:]);v,i,_=rows[-1];parts.append((v+max(1.,lasts_(cues[i])),last[len(last)//2]))
+        with self.lock:self.parts=parts
+        spans=lambda c,rel:[(round(c.start+t,3),m.start(),m.end()-m.start()) for t,m in zip(rel,re.finditer(r'\S+',c.text))]
+        said={};pace=[]
+        for v,i,rel in rows:
+            c=cues[i];said[c.text.casefold()]=rel
+            c.words=spans(c,rel)
+            sizes=[len(w)+1 for w in c.text.split()];guess=(1+.15*len(c.text))*sum(sizes[:-1])/sum(sizes)
+            if len(sizes)>2:pace.append(rel[-1]/guess)
+        pace=min(2.2,max(.6,sorted(pace)[len(pace)//2])) if len(pace)>2 else 1.
+        for i,c in enumerate(cues):
+            if i in self.heard or i in self.given:continue
+            c.pace=pace;rel=said.get(c.text.casefold())
+            # A line that comes back is sung much like the first time.
+            if rel:room=(c.end-c.start)*.95;c.words=spans(c,[t*min(1,room/max(.1,rel[-1]+.3)) for t in rel])
+    def record(self):
+        """What it knows about this song, to be kept for the next time."""
+        with self.lock:return {str(i):[v,rel] for i,(v,rel) in self.heard.items()}
+    def recall(self,kept):
+        """Start with what was heard another time."""
+        if not self.able or not self.lyrics:return
+        cues=self.lyrics.cues
+        for i,row in kept.items():
+            if i.isdigit() and int(i)<len(cues) and isinstance(row,list) and len(row)==2 and isinstance(row[1],list) and len(row[1])==len(cues[int(i)].text.split())>0 and all(isinstance(x,(int,float)) for x in (row[0],*row[1])):
+                self.heard[int(i)]=(row[0],row[1])
+        if self.heard:self.sure=True;self.settle()
+TRUST=.38 # How much of the attention must be where the words are. With other words it is .1.
+CLEAR=.5 # The same, to put them above word times that came with the lyrics
+def lasts_(c):
+    from kinetic import lasts
+    return lasts(c)

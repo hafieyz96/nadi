@@ -196,7 +196,7 @@ def headline(style,title,artist):
 
 def lasts(cue):
     """How long a line without word timing is sung."""
-    return min((cue.end-cue.start)*.8,1+.15*len(cue.text))
+    return min((cue.end-cue.start)*(.8 if cue.pace==1 else .9),cue.pace*(1+.15*len(cue.text)))
 
 def starts(cue,layout):
     """When each word appears. Without word timing, spread them over the first part of the line."""

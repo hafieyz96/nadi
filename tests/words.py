@@ -28,7 +28,9 @@ def play(extra,other=False):
     finder.reset(other or lyrics);finder.learn(finder.lyrics);step=3352;due=words.LOOK
     for i in range(0,len(pcm),step):
         now=(i+step)/88200;finder.hear(now,pcm[i:i+step])
-        if now>=due and not finder.sure:due=now+words.HOP;finder.look(finder.job,finder.lyrics,finder.end)
+        if now>=due:
+            due=now+(words.PACE if finder.sure else words.HOP)
+            (finder.trace if finder.sure else finder.look)(finder.job,finder.lyrics,finder.end)
     return finder.parts
 for extra in (0,17.3):
     found=play(extra);print('behind by',extra,'found',found)
@@ -36,3 +38,7 @@ for extra in (0,17.3):
 wrong=Lyrics('\n'.join('[00:%02d.00]%s'%(3*i,x) for i,x in enumerate(('pulanglah sayang ku rindu','masih menunggu di sini','malam ini hujan turun lagi','aku tulis namamu di buku','kembalilah kepadaku'),1)))
 found=play(0,wrong);print('Lyrics of another song:',found);assert not found
 assert finder.tongue in ('ms','id'),finder.tongue
+# The words, too: a quarter of a second after the voice is late to see. Times from the sound itself.
+play(17.3);heard={finder.lyrics.cues[i].text:(v,rel) for i,(v,rel) in finder.heard.items()};print(heard);assert len(heard)>=8,len(heard)
+v,rel=heard['would light up here and there'];real=[t+1+17.3 for t in (2.56,2.72,3.,3.26,3.5,3.66)]
+off=[round(v+r-t,2) for r,t in zip(rel,real)];print('off by',off);assert max(map(abs,off))<.25,off

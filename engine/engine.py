@@ -105,7 +105,12 @@ MUSIC=r'(?:official\s+(?:(?:music|lyrics?|lirik|karaoke)\s+)?(?:video|audio|lyri
 LABEL=r'(?:official|offical|oficial|rasmi|music|mu[sz]i[kc]?|m[uú]sica|full|new|with|dengan|video|videoclip|clip|klip|mv|m/v|audio|lyrics?|lirik|hd|hq|uhd|4k|1080p|720p)'
 LABELS=re.compile(r'(?i)\s*(?:[\[(（【]\s*(?=[^\])）】]*\b(?:official|rasmi|video|clip|klip|mv|m/v|audio|lyrics?|lirik|hd|hq|4k)\b)%s(?:[\s/|,&+-]+%s)*\s*[\])）】]|(?<=\s)(?=[^\[(]*\b(?:video|videoclip|klip|mv|m/v|audio|lyrics?|lirik)\b)(?:[|–—-]\s*)?%s(?:\s+%s)+|[|–—]\s*%s|(?<=[\])）】])\s*(?:hd|hq|4k))\s*$'%((LABEL,)*5))
 def unlabel(title):
+    # "Song - Artist - Trending Lyric Video"
+    parts=re.split(r'\s+[-–—]\s+',title)
+    if len(parts)>2 and re.search(r'(?i)\b(?:video|lyrics?|lirik|karaoke|audio)\b',parts[-1]):title=' - '.join(parts[:-1])
     while (short:=LABELS.sub('',title)).strip(' -|') and short!=title:title=short
+    left,bar,_=title.partition('|') # "Artist - Song | Name of the label"
+    if bar and re.search(r'\S\s+[-–—]\s+\S',left):title=left.strip()
     return title
 def song(title):
     suffix=r'(?i)(?:\s*(?:[\[(]'+MUSIC+r'[\])]|[|–—-]\s*'+MUSIC+r'))+\s*$'
@@ -181,7 +186,7 @@ SHORTEST=45 # Seconds. Ads and clips below this are not looked up.
 class Panel:
     def __init__(self):
         self.library=Library();self.catalog=Catalog(DATA/'Lyrics');self.setlists=Setlists(DATA/'Setlists')
-        self.spectrum=Spectrum();self.beat=Beat();self.hits=Hits();self.shape=Shape();self.heavy=.35;self.weighed=0;self.force=Force();self.degree=Level();self.power=.35;self.tuned=['',0.,False,0.];self.voice=Voice();self.sung=0;self.follower=None;self.finder=Finder();self.gone=None;self.held=None;self.kept=0;self.moments=Moments();self.told=0;self.band=Band();self.played=0;self.worded=-9
+        self.spectrum=Spectrum();self.beat=Beat();self.hits=Hits();self.shape=Shape();self.heavy=.35;self.weighed=0;self.force=Force();self.degree=Level();self.power=.35;self.tuned=['',0.,False,0.];self.voice=Voice();self.sung=0;self.follower=None;self.finder=Finder();self.gone=None;self.held=None;self.kept=0;self.kept_words=None;self.moments=Moments();self.told=0;self.band=Band();self.played=0;self.worded=-9
         self.busy=self.heard=self.since=0;self.sounding=0;self.plays=0;self.pcmood=Mood()
         self.styles=Styles();self.genres=Genres(DATA/'genres.json');self.mood=Mood()
         self.director=Director();self.loudness=Loudness();self.melody=Melody();self.switches=Switches();self.move=''
@@ -275,7 +280,7 @@ class Panel:
             elif cmd!='reset':self.prefs[key]=max(-600000,min(600000,self.delay(d)+100*step))
             elif key in self.prefs:self.prefs.pop(key)
             elif self.lyrics.made or key in self.prefs.get('found',{}) or self.finder.parts:
-                self.prefs.get('found',{}).pop(key,None);self.version=None;self.message('Nadi listens for the song again')
+                self.prefs.get('found',{}).pop(key,None);self.words_file(d).unlink(missing_ok=True);self.version=None;self.message('Nadi listens for the song again')
             elif self.matched(d):self.prefs[key]=0;self.message('Lyrics as they came  ·  Click again for Auto')
             # A choice of 0 only has to be kept when Auto would say something else.
             if not self.prefs.get(key) and not self.matched(d) and not self.lyrics.made:self.prefs.pop(key,None)
@@ -291,6 +296,7 @@ class Panel:
         """How much later the lyrics come. What the user set always wins."""
         if d['video'] in self.prefs:return self.prefs[d['video']]
         found=self.place(d,positions(d,time.time()));fine=self.matched(d)
+        if self.finder.heard:return 0 if abs(found)<.15 else round(1000*found)
         if not self.lyrics.made and (found is None or abs(fine/1000-found)<1):return fine
         return round(1000*(max(0,d['duration']-self.lyrics.made) if found is None else found))
     def place(self,d,pos):
@@ -298,7 +304,7 @@ class Panel:
         f=self.follower;found=self.prefs.get('found',{}).get(d['video'])
         # Words that are recognised are the best sign, and what it hears now is newer than what it wrote down a minute ago.
         at=self.finder.shift(pos)
-        if at is not None:return 0. if not self.lyrics.made and abs(at)<=SMALL else at
+        if at is not None:return 0. if not self.lyrics.made and not self.finder.heard and abs(at)<=SMALL else at
         if found and found[1]==self.print_() and not (f and f.fresh and f.parts):
             return next((b for a,b in reversed(found[0]) if a<=pos*1000),found[0][0][1])/1000
         if not f:return None
@@ -320,7 +326,7 @@ class Panel:
         self.sung=heard[0]
         if self.finder.parts:
             self.keep(d,now)
-            if self.lyrics.made or abs(self.finder.parts[-1][1])>SMALL:return # Else voice.py may still do the last tenths.
+            if self.finder.heard or self.lyrics.made or abs(self.finder.parts[-1][1])>SMALL:return # Else voice.py may still do the last tenths.
         if self.follower:
             bands=self.spectrum.levels(now)
             self.follower.hear(pos-(now-heard[0]+.025)*d['rate'],heard[1],sum(bands)/len(bands) if bands else 0)
@@ -341,6 +347,7 @@ class Panel:
         """Remember where the song is in this video, so that the next time it is right from the start."""
         if now-self.kept<5:return
         self.kept=now;f=self.finder
+        if f.heard:return self.write_words(d)
         if f.parts:found=[[round(a*1000),round(b*1000)] for a,b in f.parts] if f.sure else None
         else:found=self.follower.result()
         if not found:return
@@ -354,6 +361,19 @@ class Panel:
         if f.parts and d['video'] not in self.prefs:self.message('Lyrics matched to the words  ·  %+.1f s'%(found[-1][1]/1000))
         while len(saved)>500:saved.pop(next(iter(saved)))
         put(self.settings,json.dumps(self.prefs))
+    def words_file(self,d):return DATA/'Words'/(re.sub(r'[^\w-]','_',d['video'])+'.json')
+    def recall(self,d):
+        """When each word is sung, from the last time that this video was heard."""
+        try:kept=json.loads(self.words_file(d).read_text(encoding='utf-8')) if self.lyrics.cues else None
+        except (OSError,ValueError):return
+        if isinstance(kept,dict) and kept.get('text')==self.print_() and isinstance(kept.get('lines'),dict):self.finder.recall(kept['lines'])
+    def write_words(self,d):
+        lines=self.finder.record()
+        if lines==self.kept_words:return
+        if self.kept_words is None and d['video'] not in self.prefs:self.message('Lyrics matched to the words  ·  %+.1f s'%self.finder.parts[-1][1])
+        self.kept_words=lines;file=self.words_file(d);file.parent.mkdir(exist_ok=True);put(file,json.dumps(dict(text=self.print_(),lines=lines)))
+        old=sorted(file.parent.glob('*.json'),key=lambda p:p.stat().st_mtime)
+        for p in old[:-500]:p.unlink(missing_ok=True)
     def over(self,d,pos,now):
         """True when the line of this moment is not sung: its words are done and the voice is gone, or it has not begun."""
         at=self.song_time(pos,d)
@@ -562,7 +582,8 @@ class Panel:
             self.version=version;self.feel=feelings(self.lyrics) if version else None;self.page=0;self.voice.run=[];self.gone=self.held=None
             extra=d['duration']-self.lyrics.made;self.follower=Follower(self.lyrics,extra) if self.lyrics.made and self.lyrics.cues and extra>0 else None
             if self.follower:self.follower.fresh=d['video'] not in self.prefs.get('found',{})
-            self.finder.reset(self.lyrics,(-FAR,max(FAR,extra+15) if self.lyrics.made else FAR),max(0,extra) if self.lyrics.made else 0.)
+            self.kept_words=None;self.finder.reset(self.lyrics,(-FAR,max(FAR,extra+15) if self.lyrics.made else FAR),max(0,extra) if self.lyrics.made else 0.)
+            self.recall(d)
             if self.lyrics.near:self.tip='Other version of this song  ·  Nadi listens for the right timing';self.until=now+7
         pos=positions(d,time.time());duration=d['duration']
         self.listen_in(d,pos,now);self.follow(d,pos,now);delay=self.delay(d)
