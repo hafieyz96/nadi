@@ -7,6 +7,7 @@ from unittest.mock import patch
 import catalog,engine,follow,kinetic,media,setlist,sound,voice
 from moments import Moments
 from band import Band,FIELDS
+from feeling import feelings
 from director import HARD,Director
 from lyrics import Lyrics
 from sound import Force,Hits,Shape
@@ -71,6 +72,21 @@ class Frames(unittest.TestCase):
         self.assertEqual(go(108)['closing'],[])
         # A long pause does not end with a title.
         go(110,pos=11);go(111,pos=12,playing=False);self.assertEqual(go(200)['closing'],[])
+    def test_long_pause(self):
+        p=panel('[ar:Band]\n[00:01.00]One two three four\n[00:12.00]');go=lambda now,**k:p.frame(media.convert(said(**k)),now)
+        go(100,pos=2)
+        for now,idle in ((101,'pause'),(105.9,'pause'),(106.1,'end')):self.assertEqual(go(now,pos=2,playing=False)['idle'],idle)
+        f=go(107,pos=2,playing=False);self.assertEqual((f['away'],f['closing'],f['quote']),(True,[],None))
+        self.assertEqual(go(116,pos=2,playing=False)['quote'][1],'One two three four') # The screen saver has lines of songs too.
+        f=go(117,pos=2);self.assertEqual((f['idle'],f['away'],f['quote']),('',False,None))
+    def test_silence(self):
+        p=panel();go=lambda now,**k:p.frame(media.convert(said(pos=11,**k)),now)
+        for i in range(100):f=go(100+i/10)
+        self.assertEqual(f['idle'],'') # Never heard: it may play on another device.
+        p.spectrum.levels=lambda now:[90]*24;go(110)
+        p.spectrum.levels=lambda now:[0]*24
+        self.assertEqual(go(115)['idle'],'');self.assertEqual((go(117)['idle'],go(117.1)['away']),('end',True))
+        p.spectrum.levels=lambda now:[90]*24;self.assertEqual(go(118)['idle'],'')
     def test_remembered_line(self):
         p=panel('[ar:Band]\n[00:01.00]One two three four\n[00:05.00]Words by: Some One Else\n[00:09.00]Hey\n[00:12.00]')
         p.frame(None,100);self.assertIsNone(p.frame(None,150)['quote'])
@@ -204,7 +220,23 @@ class Impact(unittest.TestCase):
         self.assertIsNone(engine.ACTS.fullmatch('knob bass 9999'))
     def test_styles(self):
         for i,s in enumerate(kinetic.STYLES):self.assertTrue(s['name'] and s['viz'],i)
-        self.assertEqual(len(kinetic.STYLES),23)
+        self.assertEqual(len(kinetic.STYLES),33)
+        # Fonts that come with Nadi are there, and the page knows them.
+        page=(engine.WEB/'app.html').read_text(encoding='utf-8')
+        for s in kinetic.STYLES[23:]:
+            self.assertTrue(all((engine.WEB/s[k]).is_file() and s[k] in page for k in ('file','thinfile')),s['name']);self.assertIn('"%s"'%s['font'],page)
+            self.assertIsNotNone(kinetic.face(kinetic.STYLES.index(s)))
+    def test_feelings(self):
+        f=lambda *lines:feelings(Lyrics('\n'.join('[00:%02d.00]%s'%(i,l) for i,l in enumerate(lines,1))))
+        self.assertEqual(list(f('Pulanglah sayang ku rindu','Masih menunggu kau kembali','Rumah ini')),['feel longing'])
+        self.assertEqual(list(f('I cry alone tonight','all these tears','you left me broken')),['feel heartbreak'])
+        self.assertEqual(f('The train goes over the bridge','and the man reads a book'),{})
+        v=dict(video='x',ad=False);name=lambda *a:kinetic.STYLES[a[0].choose(v,*a[1:])]
+        for _ in range(8):
+            self.assertRegex(name(kinetic.Styles(),{'folk metal':3},None,1,None,{'feel longing':3})['genre'],'feel longing|metal')
+            self.assertNotIn('feel',name(kinetic.Styles(),{'deathcore':5},None,1,None,{'feel longing':3})['genre'])
+        s=kinetic.Styles();s.choose(v,{'pop':3},None,1,None,None);self.assertTrue(s.waiting) # The lyrics are on their way.
+        self.assertEqual(name(s,{'lo-fi':4},None,2,None,{})['name'],'Lofi') if s.used[0]==23 else None
 
 class Moment(unittest.TestCase):
     def play(self,m,seconds,voice,tone=lambda t:0,clear=30,words=True,start=0):

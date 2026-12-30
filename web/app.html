@@ -58,6 +58,22 @@ button:hover{background:rgba(var(--ink),.14)}
 .desktop #head{left:10%;right:10%;top:auto;bottom:3%;text-align:center;text-shadow:0 1px 4px #000,0 0 12px #000a}
 #place{display:none}.moving #place{display:grid;place-content:end center;position:absolute;inset:4px;border:2px dashed #fff;border-radius:20px;background:#0007;cursor:move;padding-bottom:18px}
 #place button{background:#fff;color:#111;font-weight:600;padding:0 22px}
+@font-face{font-family:"Nadi Hand";src:url(/fonts/caveat.ttf);font-weight:700}
+@font-face{font-family:"Nadi Hand";src:url(/fonts/caveat-thin.ttf);font-weight:400}
+@font-face{font-family:"Nadi Note";src:url(/fonts/gaegu.ttf);font-weight:700}
+@font-face{font-family:"Nadi Note";src:url(/fonts/gaegu-thin.ttf);font-weight:400}
+@font-face{font-family:"Nadi Diary";src:url(/fonts/reenie.ttf);font-weight:400}
+@font-face{font-family:"Nadi Letter";src:url(/fonts/dancing.ttf);font-weight:700}
+@font-face{font-family:"Nadi Letter";src:url(/fonts/dancing-thin.ttf);font-weight:400}
+@font-face{font-family:"Nadi Type";src:url(/fonts/elite.ttf);font-weight:400}
+@font-face{font-family:"Nadi Chalk";src:url(/fonts/chalk.ttf);font-weight:700}
+@font-face{font-family:"Nadi Chalk";src:url(/fonts/chalk-thin.ttf);font-weight:400}
+@font-face{font-family:"Nadi Tape";src:url(/fonts/righteous.ttf);font-weight:400}
+@font-face{font-family:"Nadi Marker";src:url(/fonts/marker.ttf);font-weight:400}
+@font-face{font-family:"Nadi Memoir";src:url(/fonts/playfair.ttf);font-weight:700}
+@font-face{font-family:"Nadi Memoir";src:url(/fonts/playfair-thin.ttf);font-weight:400}
+@font-face{font-family:"Nadi Pixel";src:url(/fonts/pixel.ttf);font-weight:600}
+@font-face{font-family:"Nadi Pixel";src:url(/fonts/pixel-thin.ttf);font-weight:400}
 </style></head><body class="widget">
 <canvas id="c"></canvas>
 <div id="hello" class="off"><b>Play a song</b><span>Nadi follows YouTube, Spotify and other players on this PC</span></div>
@@ -81,6 +97,9 @@ let view='widget',onTop=false;
 let LOOK=[null],STAGE=LOOK;
 function relook(){LOOK=view==='desktop'?STAGE.map(l=>l&&{...l,a:l.deska||l.a,b:l.deska||l.b,on:l.deskon||l.on,bg:'0,0,0'}):STAGE;sprites.clear()}
 const rgb=(c,a=1)=>`rgba(${c},${a})`;
+// Letters that come with Nadi are drawn only once they are loaded.
+const lettersOf=L=>L&&Promise.all([[L.weight,L.font],[L.thinweight,L.thin]].map(([w,f])=>document.fonts.load(`${w} 20px "${f}"`))).then(()=>sprites.clear()).catch(()=>0);
+Promise.all([...document.fonts].map(f=>f.load())).then(()=>sprites.clear()).catch(()=>0);
 fetch('/styles.txt').then(r=>r.text()).then(t=>{
   STAGE=[null,...t.trim().split('\n').map(l=>Object.fromEntries(l.split('\t').map(p=>{const i=p.indexOf('=');return [p.slice(0,i),p.slice(i+1)]})))];
   relook();
@@ -106,7 +125,7 @@ events.onmessage=e=>{
   const m=JSON.parse(e.data);
   const r=m.row,k=r.slice(38),n=k[7],words=[];
   for(let i=0;i<n;i++){const j=8+i*8;words.push({t:k[j],x:k[j+1],y:k[j+2],pt:k[j+3],at:k[j+4],row:k[j+5],sing:k[j+6],till:k[j+7]})}
-  take({style:k[0],name:k[1],pos:k[2],rate:k[3],end:k[4],caption:k[5],kind:k[6],words,mode:r[10],status:r[0],title:r[1],clock:r[8],along:r[9],bands:r.slice(14,38),motion:!!r[13],beat:k[8+n*8],strength:k[9+n*8],move:k[10+n*8],play:k[11+n*8],chorus:k[12+n*8],note:k[13+n*8],swell:k[14+n*8],visual:!!k[15+n*8],animate:k[16+n*8],viz:k[17+n*8],impact:k[18+n*8],kicks:k[19+n*8],kickPower:k[20+n*8],snares:k[21+n*8],snarePower:k[22+n*8],drops:k[23+n*8],up:k[24+n*8],down:k[25+n*8],knobs:k[26+n*8],along:r[9],delay:r[11],title:m.track||r[1],artist:m.artist,place:m.place,paused:m.paused,duration:m.duration,seek:m.seek,online:m.online,fixed:m.fixed,moment:m.moment||CALM,band:m.band,tuning:m.tuning||0,level:m.level??2,idle:m.idle||'',closing:m.closing||[],quote:m.quote||null});
+  take({style:k[0],name:k[1],pos:k[2],rate:k[3],end:k[4],caption:k[5],kind:k[6],words,mode:r[10],status:r[0],title:r[1],clock:r[8],along:r[9],bands:r.slice(14,38),motion:!!r[13],beat:k[8+n*8],strength:k[9+n*8],move:k[10+n*8],play:k[11+n*8],chorus:k[12+n*8],note:k[13+n*8],swell:k[14+n*8],visual:!!k[15+n*8],animate:k[16+n*8],viz:k[17+n*8],impact:k[18+n*8],kicks:k[19+n*8],kickPower:k[20+n*8],snares:k[21+n*8],snarePower:k[22+n*8],drops:k[23+n*8],up:k[24+n*8],down:k[25+n*8],knobs:k[26+n*8],along:r[9],delay:r[11],title:m.track||r[1],artist:m.artist,place:m.place,paused:m.paused,duration:m.duration,seek:m.seek,online:m.online,fixed:m.fixed,moment:m.moment||CALM,band:m.band,tuning:m.tuning||0,level:m.level??2,idle:m.idle||'',away:!!m.away,closing:m.closing||[],quote:m.quote||null});
 };
 let last=null,lastAt=-9e9; // The line that was sung last
 function take(next){
@@ -124,7 +143,7 @@ function take(next){
     if(st&&st.words.length&&(now||st.mode!=='VIDEO')&&next.motion&&amb-lineAt>(now?.15:.9)){old={words:st.words,style:st.style,now,move:st.play||LOOK[st.style]?.move};oldAt=amb}
     lineKey=key;lineAt=amb;
   }
-  if(next.style!==styleNow){styleNow=next.style;old=null;bits.length=0;show=lastShow=-1;showT=9}
+  if(next.style!==styleNow){styleNow=next.style;if(LOOK[next.style]?.font.startsWith('Nadi '))lettersOf(LOOK[next.style]);old=null;bits.length=0;show=lastShow=-1;showT=9}
   if(songKey!==next.title){songKey=next.title;if(songKey)reveal()}
   if(next.idle==='end')old=null; // Its words fall apart instead, see below.
   st=next;heard=performance.now();if(way<0&&!plate_)gather();
@@ -280,10 +299,29 @@ function backdrop(L,hit,dt){
   if(heavy>.02&&!light){g.fillStyle=`rgba(0,0,0,${(.34*min(1,heavy)*(1-min(1,flash))).toFixed(3)})`;g.fillRect(0,0,W,H)}
 }
 // Grain and dark corners never change, so they are painted once.
+// What some styles are written on. It lies over the lights and under the words.
+const PAPER={
+  lined(q){ // A page of a diary: blue lines, a red margin and holes for the rings
+    const s=H/13;q.lineWidth=max(1,1.3*Z);q.strokeStyle='rgba(84,112,190,.26)';q.beginPath();for(let y=s*1.6;y<H;y+=s){q.moveTo(0,y);q.lineTo(W,y)}q.stroke();
+    q.strokeStyle='rgba(214,70,90,.4)';q.beginPath();q.moveTo(W*.085,0);q.lineTo(W*.085,H);q.moveTo(W*.0885,0);q.lineTo(W*.0885,H);q.stroke();
+    for(const y of [.16,.5,.84]){q.fillStyle='rgba(60,50,60,.2)';q.beginPath();q.arc(W*.04,H*y,H*.019,0,TAU);q.fill();q.fillStyle='rgba(40,32,44,.28)';q.beginPath();q.arc(W*.04-1.5*Z,H*y-2*Z,H*.016,0,TAU);q.fill()}},
+  sheet(q){fibres(q,900,'90,70,50',.09);edge(q,'110,84,50',.3)},
+  letter(q){fibres(q,700,'150,90,80',.08);edge(q,'160,96,80',.24);q.strokeStyle='rgba(190,120,90,.42)';for(const [d,w] of [[.035,2.4],[.048,1]]){q.lineWidth=max(1,w*Z);q.beginPath();q.roundRect(H*d,H*d,W-2*H*d,H*(1-2*d),H*.02);q.stroke()}},
+  chalk(q){ // Where a sponge went over the board
+    const next=dice(7);q.lineCap='round';for(let i=0;i<26;i++){const x=W*next(),y=H*next(),l=W*(.1+.25*next()),r=(next()-.5)*.7,w=H*(.05+.12*next());for(let k=0;k<9;k++){q.strokeStyle=`rgba(255,255,255,${(.004+.014*next()).toFixed(4)})`;q.lineWidth=w*.16;const o=(k/8-.5)*w;q.beginPath();q.moveTo(x-cos(r)*l/2,y-sin(r)*l/2+o);q.quadraticCurveTo(x,y+o-w*.4,x+cos(r)*l/2,y+sin(r)*l/2+o);q.stroke()}}
+    for(let i=0;i<500;i++){q.fillStyle=`rgba(255,255,255,${(.05+.12*next()).toFixed(3)})`;q.fillRect(W*next(),H*next(),max(1,1.6*Z),max(1,1.6*Z))}},
+  film(q){const next=dice(11);for(let i=0;i<170;i++){q.fillStyle=`rgba(255,240,220,${(.05+.14*next()).toFixed(3)})`;q.beginPath();q.arc(W*next(),H*next(),max(.5,1.7*Z*next()),0,TAU);q.fill()}
+    q.lineWidth=max(.6,Z);for(let i=0;i<9;i++){const x=W*next(),y=H*next();q.strokeStyle=`rgba(255,240,220,${(.04+.07*next()).toFixed(3)})`;q.beginPath();q.moveTo(x,y);q.quadraticCurveTo(x+H*.05*(next()-.5),y+H*.1,x+H*.06*(next()-.5),y+H*(.1+.3*next()));q.stroke()}},
+  scan(q){const s=max(3,Math.round(5*Z));q.fillStyle='rgba(0,0,0,.2)';for(let y=0;y<H;y+=s)q.fillRect(0,y,W,max(1,s*.4))},
+};
+const dice=n=>()=>(n=n*16807%2147483647)/2147483647;
+const fibres=(q,n,c,a)=>{const next=dice(5);q.lineWidth=max(.6,Z);for(let i=0;i<n;i++){const x=W*next(),y=H*next(),l=H*.03*next(),r=TAU*next();q.strokeStyle=rgb(c,(a*(.4+next())).toFixed(3));q.beginPath();q.moveTo(x,y);q.quadraticCurveTo(x+cos(r)*l,y+sin(r)*l,x+cos(r+.8)*l*1.6,y+sin(r+.8)*l*1.6);q.stroke()}};
+const edge=(q,c,a)=>{const u=q.createRadialGradient(W/2,H/2,H*.45,W/2,H/2,W*.62);u.addColorStop(0,rgb(c,0));u.addColorStop(1,rgb(c,a));q.fillStyle=u;q.fillRect(0,0,W,H)};
 const veil=document.createElement('canvas');let veiled='';
-function cover(light){
-  const id=[W,H,light].join();
+function cover(light,paper){
+  const id=[W,H,light,paper].join();
   if(veiled!==id){veiled=id;veil.width=W;veil.height=H;const q=veil.getContext('2d');q.fillStyle=q.createPattern(grain,'repeat');q.fillRect(0,0,W,H);
+    PAPER[paper]?.(q);
     if(!light){const u=q.createRadialGradient(W/2,H/2,H*.35,W/2,H/2,W*.62);u.addColorStop(0,'#0000');u.addColorStop(1,'rgba(0,0,0,.42)');q.fillStyle=u;q.fillRect(0,0,W,H)}}
   g.drawImage(veil,0,0);
 }
@@ -299,7 +337,7 @@ function scenery(L,hit,dt){
     }
     g.imageSmoothingEnabled=true;g.drawImage(far,0,0,W,H);
   }
-  cover(pale(L));
+  cover(pale(L),L.paper);
 }
 
 // ---- visualizers. They stay behind the words. e grows when nobody sings.
@@ -387,7 +425,7 @@ function rest(dt){
   // Players say pause for a moment when they jump or load. That is not worth a move.
   blur_+=((idle==='pause'&&t>.35?1:0)-blur_)*(1-exp(-dt*(idle?1.7:9)));if(blur_<.004)blur_=0;
   const want=deep?.3:idle==='pause'&&t>.35?light?.88:.66:idle==='end'?light?.92:.8:1;bright+=(want-bright)*(1-exp(-dt*(idle?deep?.5:1.6:5)));if(!idle&&bright>.995)bright=1;
-  if(way>0){if(t>(seen_?.8:plate_?3.4:0))apart=min(1,apart+dt/(still_()?1.4:4.2))}
+  if(way>0){if(t>(seen_?.8:plate_?3.4:0))apart=min(1,apart+dt/(still_()?1.4:st.away?2.8:4.2))}
   else if(way<0){if(plate_)apart-=dt/1.7;if(apart<=0){apart=way=life=0}}
   else if(life>0){life-=dt/.7;if(life<=0)apart=life=0}
 }
@@ -422,6 +460,22 @@ function remember(L){ // A line of a song that was played before, for some secon
   g.fillStyle=rgb(L.a);if(a<.98&&!still_())g.filter=`blur(${((1-a)*H*.012).toFixed(1)}px)`;g.translate(W/2,H*.47);const z=still_()?1:1+.0012*t;g.scale(z,z);
   g.globalAlpha=.94*a;font(L.thinweight,s);rows.forEach((q,i)=>g.fillText(q,0,(i-(rows.length-1)/2)*s*1.35));
   g.globalAlpha=.7*a;const u=max(H*.026,12);font(L.thinweight,u);g.letterSpacing='0px';g.fillText(quote[2]+(quote[3]?'  ·  '+quote[3]:''),0,(rows.length-1)/2*s*1.35+s*1.35);g.restore();
+}
+let saved_=0; // How much of the screen saver is there
+function saver(L,dt){ // After a pause, a silence or the last song: slow ribbons of light, and the time, which wanders so that nothing burns in.
+  const t=resting(),q=(performance.now()-quoteAt)/1000,on=st.idle==='end'&&view!=='desktop'&&(st.away||played);
+  saved_+=((on&&t>(st.away?2.2:9)?1:0)-saved_)*(1-exp(-dt*(on?.8:5)));if(saved_<.01)return;
+  const a=saved_*(t>DEEP?.4:1),light=pale(L),c=H*.5;
+  add2(L,()=>{for(let p=0;p<4;p++){const y=x=>c+H*(.3*sin(x*(2.1+.35*p)+amb*(.16+.03*p)+p*1.4)*sin(x*1.3-amb*.09+p)+.05*sin(x*7+amb*.3+p*2)),n=48,wide=x=>H*(.02+.075*(.5+.5*sin(x*3.4+amb*.22+p*1.9)));
+    g.beginPath();for(let i=0;i<=n;i++)g.lineTo(i/n*W,y(i/n*3));for(let i=n;i>=0;i--)g.lineTo(i/n*W,y(i/n*3)+wide(i/n*3));
+    const u=g.createLinearGradient(0,0,W,0),k=a*(light?.16:.13);u.addColorStop(0,rgb(p%2?L.accent2:L.accent,0));u.addColorStop(.3+.12*sin(amb*.1+p),rgb(p%2?L.accent2:L.accent,k));u.addColorStop(1,rgb(L.accent,0));g.fillStyle=u;g.fill();
+    path(n,i=>[i*W,y(i*3)]);g.strokeStyle=rgb(p%2?L.accent2:L.accent,a*.3);g.lineWidth=1.2*max(Z,.6);g.stroke()}});
+  const free=quote&&q<9.6?1-smooth(q/1.5)*smooth((9.6-q)/1.5):1;if(free<.01)return;
+  const d=new Date(),x=W*(.5+.17*sin(tick/41000)),y_=H*(.45+.13*sin(tick/29000+1)),s=max(H*.18,60*min(1,W/600)),b=a*free;
+  g.save();g.textAlign='center';g.textBaseline='middle';g.fillStyle=rgb(L.a);g.globalAlpha=.9*b;g.font=`${L.thinweight} ${s}px "${L.thin}","Segoe UI Light",sans-serif`;
+  g.fillText(d.getHours()+':'+String(d.getMinutes()).padStart(2,'0'),x,y_);
+  const name=[st.title,st.artist].filter(Boolean).join('  ·  ');if(st.away&&name){let u=max(H*.036,14);g.globalAlpha=.7*b;g.font=`${L.thinweight} ${u}px "${L.thin}","Segoe UI Light",sans-serif`;g.fillText(name.length>70?name.slice(0,68)+'…':name,x,y_+s*.5+u*1.5)}
+  g.restore();
 }
 const fog=document.createElement('canvas'),fq=fog.getContext('2d');
 function soften(){ // The words out of focus while the song is paused, and hidden while the lights still come together
@@ -844,7 +898,7 @@ function frame(now){
   if(view!=='desktop'||shown_<=.02)add2(L,()=>shockwaves(L,dt));
   add2(L,()=>players(L));outcry(L);particles(L,st.rate?dt:dt*.4);afterglow(L);
   const bar=view==='cinema'?H*.105*max(chorus,.9*lead,min(1,cry*1.4)):0;if(bar>.5){g.fillStyle='#000';g.fillRect(0,0,W,bar);g.fillRect(0,H-bar,W,bar)} // The chorus is in wide screen
-  lyrics(s,L,hit);remember(L);camera();
+  lyrics(s,L,hit);saver(L,dt);remember(L);camera();
   if(view!=='desktop'&&HARD.includes(moveOf(L))&&hit>.45)glitch(hit);
   controls(now,L,lost,dt);
 }

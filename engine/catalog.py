@@ -145,6 +145,20 @@ def fetch(path,kind,limit,form='application/json'):
         if not isinstance(data,kind):raise ValueError()
         return data
 
+def together(jobs):
+    """The results of all jobs, which run at the same time. One that fails does no harm while another has an answer."""
+    done=[None]*len(jobs)
+    def run(i):
+        try:done[i]=(jobs[i](),None)
+        except (ValueError,OSError,HTTPException) as exc:done[i]=(None,exc)
+    helpers=[threading.Thread(target=run,args=(i,),daemon=True) for i in range(1,len(jobs))]
+    for h in helpers:h.start()
+    if jobs:run(0)
+    while None in done:time.sleep(.02)
+    good=[r for r,exc in done if exc is None]
+    if jobs and not good:raise done[0][1]
+    return good
+
 def timecode(ms):
     return '%02d:%02d.%03d'%(ms//60000,ms//1000%60,ms%1000)
 
@@ -203,18 +217,22 @@ def recording(artist,title,duration,records,video='',text=''):
     People save the lyrics of the album under the length of the music video. The same times under another length give that away.
     Without text: the length of the shorter recording that most uploads of this song have."""
     starts=lambda t:[c.start for c in Lyrics(t).cues if c.text]
-    mine=starts(text) if text else [];seen=set();lengths=[]
+    mine=starts(text) if text else [];seen=set();lengths=[];rows=[]
     for row in records:
         if not isinstance(row,dict) or not all(isinstance(row.get(k),str) for k in ('artistName','trackName')):continue
         if type(row.get('duration')) not in (int,float) or row.get('id') in seen or not same(video or (artist+' - '+title if artist else title),row['artistName'],row['trackName']):continue
         seen.add(row.get('id'));its=timed(row)
         if not its:continue
         if mine:
-            its=starts(its)
+            its=starts(its);rows.append((round(row['duration']),its))
             # A second apart is still the same: several people timed the same song.
             if not its or abs(its[0]-mine[0])>1.2 or abs(its[-1]-mine[-1])>3 and sum(any(abs(a-b)<=1.2 for b in its) for a in mine)<.8*len(mine):continue
         lengths.append(round(row['duration']))
     if not lengths:return 0
+    # A copy has the very same times. Who listened to this video and timed it again knows where its words are.
+    if mine:
+        copied=lambda a:any(EXTRA[0]<duration-n<=duration*EXTRA[1] and sum(any(abs(x-y)<.06 for y in b) for x in a)>.6*len(a) for n,b in rows)
+        if not copied(mine):return 0
     fits=sum(abs(n-duration)<=NEAR for n in lengths);short=[n for n in lengths if EXTRA[0]<duration-n<=duration*EXTRA[1]]
     if not short or mine and len(short)<=fits:return 0
     return max(sorted(set(short)),key=lambda n:sum(abs(n-m)<=1 for m in short))
@@ -237,7 +255,7 @@ def netease(artist,title,duration,video,text):
         if isinstance(lyric,str):found.append(dict(row,syncedLyrics=CREDIT.sub('',lyric)))
     return found
 
-EDITION=2 # Goes up when Nadi learns to choose better. Lyrics that an older one saved are looked up once more.
+EDITION=3 # Goes up when Nadi learns to choose better. Lyrics that an older one saved are looked up once more.
 NEAR=8 # Seconds. Such a version is still used when nothing fits better, with a note that it may be off.
 def questions(artist,title,text):
     """LRCLIB searches from exact to free. It answers with 20 songs at most, so the wording matters."""
@@ -283,11 +301,14 @@ def lookup(artist,title,duration,target=None,video='',raw='',hint=None):
     asks=list(questions(artist,title,text))
     # Lists write both Artist - Song and Song - Artist, so a search that does not say which is which goes first.
     if hint is not None:asks.sort(key=lambda a:'q' not in a)
-    for ask in asks:
-        if any(k<2 for k,_,_ in matches(artist,title,song,data,text)[0]):break
-        data+=fetch('https://lrclib.net/api/search?'+urlencode(ask),list,4*1024*1024)
-        found=matches(artist,title,song,data,text)[0]
-        if found and found[0][0]<2:break
+    fits=lambda:any(k<2 for k,_,_ in matches(artist,title,song,data,text)[0])
+    # The exact question and the free one go out together: who has the answer first saves the wait for the other.
+    if not fits():
+        first=[a for a in asks if 'q' not in a][:1]+[a for a in asks if 'q' in a][:1]
+        for rows in together([lambda a=a:fetch('https://lrclib.net/api/search?'+urlencode(a),list,4*1024*1024) for a in first]):data+=rows
+        for ask in asks:
+            if fits():break
+            if ask not in first:data+=fetch('https://lrclib.net/api/search?'+urlencode(ask),list,4*1024*1024)
     if target:
         def pick(rows,slack=2):
             # Without its spoken parts the video should be as long as the recording.
@@ -371,7 +392,7 @@ class Catalog:
             if len(self.cache)>128:self.cache.pop(next(iter(self.cache)))
         if key!=self.current:
             self.current=key;self.raw={key:(d.get('title',''),d['whole']['name'] if d.get('whole') else None)}
-            self.ready=now+1.5
+            self.ready=now+.3
         cached=self.cache.get(key)
         if cached and cached[0]>now:return cached[1]
         if now<self.retry:return 'LRCLIB  ·  Will try again soon'

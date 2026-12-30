@@ -28,6 +28,11 @@ jobs:
         run: .\build.ps1
       - name: Test the engine
         run: build\venv\Scripts\python tests\check.py
+      - name: Find a song by its words, with the engine that was built and in a test
+        run: |
+          & dist\Nadi\engine\engine.exe words
+          if($LASTEXITCODE){throw 'The engine cannot load the model for words'}
+          build\venv\Scripts\python tests\words.py
       - name: Compare the hearing of the website with that of the app
         run: node tests/ear.js
       - name: Pack for the Microsoft Store

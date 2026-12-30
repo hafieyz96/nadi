@@ -1,0 +1,206 @@
+"""Finds the place in the lyrics from the words that are sung.
+
+A small model for speech, Whisper, runs on this PC. It is not asked to write down what it hears, which goes wrong with music.
+It gets every line of the lyrics and says how much better the line fits these seconds of sound than it fits silence.
+The right line stands far above the others, so a few seconds of singing tell where the song is, whatever the video shows
+before it. The sound stays in memory for some seconds. It is not saved and not sent.
+The browser has no such model. There voice.py and follow.py do it alone."""
+import base64,re,sys,threading,time
+from collections import deque
+from pathlib import Path
+
+FOLDER=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent.parent/'build'))/'ear'
+RATE=16000
+LOOK=6. # Seconds of sound that are compared with the lyrics at once
+HOP=1.5 # Seconds between two looks while the place is not known, and
+CALM=9. # after it is known.
+KEEP=16. # Seconds of sound that are kept
+LONGEST=22 # Tokens of a line that count
+STEP=.25 # Seconds between two places that are tried
+FAR=45. # Seconds that lyrics may be off
+STRONG=8. # Evidence for a line that is surely sung, in natural logarithms. Other lines stay below 5 most of the time.
+MOST=14.
+SURE=11. # Lead over all other places
+NEAR=2.5 # Seconds. Places closer than this are the same one, and are told apart by the beginning of the line.
+SMALL=.6 # Lyrics that are off by less stay as they are. voice.py does the rest.
+TONGUES='en ms id es pt fr de it tl ja ko zh hi ta ar th ru tr vi nl sv pl'.split()
+
+class Tokens:
+    """Text to the numbers that the model knows."""
+    def __init__(self,path):
+        self.rank={}
+        for line in path.read_text(encoding='ascii').splitlines():
+            word,_,n=line.partition(' ')
+            if n:self.rank[base64.b64decode(word)]=int(n)
+        self.known={}
+    def piece(self,data):
+        if data in self.known:return self.known[data]
+        parts=[data[i:i+1] for i in range(len(data))]
+        while len(parts)>1:
+            n,i=min((self.rank.get(parts[i]+parts[i+1],1<<30),i) for i in range(len(parts)-1))
+            if n==1<<30:break
+            parts[i:i+2]=[parts[i]+parts[i+1]]
+        self.known[data]=[self.rank[p] for p in parts if p in self.rank];return self.known[data]
+    def of(self,text):
+        found=re.findall(r"'(?:s|t|re|ve|m|ll|d)| ?[^\W\d_]+| ?\d+| ?(?:[^\w\s]|_)+",' '+text.strip())
+        return [n for w in found for n in self.piece(w.encode())]
+
+class Model:
+    def __init__(self,folder=None,threads=2):
+        import numpy as np,onnxruntime as ort
+        folder=folder or FOLDER
+        self.np=np;options=ort.SessionOptions();options.intra_op_num_threads=threads;options.inter_op_num_threads=1;options.log_severity_level=3
+        options.enable_cpu_mem_arena=False
+        load=lambda name:ort.InferenceSession(str(folder/name),options,providers=['CPUExecutionProvider'])
+        self.hear_=load('hear.onnx');self.words_=load('words.onnx');self.tokens=Tokens(folder/'tokens.txt')
+        meta=self.hear_.get_modelmeta().custom_metadata_map
+        self.tongue=dict(zip(meta['all_language_codes'].split(','),map(int,meta['all_language_tokens'].split(','))))
+        self.head=lambda tongue:[int(meta['sot']),self.tongue[tongue],int(meta['transcribe']),int(meta['no_timestamps'])]
+        # The scale that Whisper was trained with: 80 triangles, straight up to 1000 Hz and logarithmic above.
+        up=lambda f:np.where(f<1000,f*3/200,15+np.log(np.maximum(f,1)/1000)*27/np.log(6.4));down=lambda m:np.where(m<15,m*200/3,1000*np.exp(np.log(6.4)/27*(m-15)))
+        edge=down(np.linspace(up(np.array(0.)),up(np.array(8000.)),82));f=np.linspace(0,8000,201)
+        rise=(f[None]-edge[:-2,None])/(edge[1:-1]-edge[:-2])[:,None];fall=(edge[2:,None]-f[None])/(edge[2:]-edge[1:-1])[:,None]
+        self.mel=np.maximum(0,np.minimum(rise,fall))*(2/(edge[2:]-edge[:-2]))[:,None];self.window=np.hanning(401)[:-1]
+    def hear(self,sound):
+        """What the model makes of some seconds of sound: two tables that score() needs."""
+        np=self.np;x=np.concatenate([np.asarray(sound,np.float64),np.zeros(RATE)]);x=np.pad(x,200,mode='reflect')
+        n=(len(x)-400)//160;frames=x[np.arange(n)[:,None]*160+np.arange(400)]*self.window
+        power=np.abs(np.fft.rfft(frames,axis=1))**2;m=np.log10(np.maximum(self.mel@power.T,1e-10));m=(np.maximum(m,m.max()-8)+4)/4
+        return self.hear_.run(None,{'mel':m[None].astype(np.float32)})
+    def score(self,heard,texts,tongues):
+        """How likely each text (numbers of tokens) is with this sound. tongues: one language, or one for each text."""
+        np=self.np;out=[]
+        if isinstance(tongues,str):tongues=[tongues]*len(texts)
+        for at in range(0,len(texts),16):
+            some=texts[at:at+16];rows=[self.head(t)+x for t,x in zip(tongues[at:at+16],some)];n=max(map(len,rows));a=len(rows)
+            said=np.full((a,n),50257,np.int64);next_=np.full((a,n),50257,np.int64)
+            for i,r in enumerate(rows):said[i,:len(r)]=r;next_[i,:len(r)-1]=r[1:]
+            room=np.zeros((6,a,n,512),np.float32);k,v=(np.repeat(x,a,axis=1) for x in heard)
+            s=self.words_.run(['score'],dict(tokens=said,targets=next_,in_n_layer_self_k_cache=room,in_n_layer_self_v_cache=room,n_layer_cross_k=k,n_layer_cross_v=v,offset=np.zeros(1,np.int64)))[0]
+            out+=[float(s[i,3:len(r)-1].sum()) for i,r in enumerate(rows)]
+        return out
+
+def places(looks,cues,low,high,np,hint=None):
+    """(place, lead over all others) of the song in the video: its seconds behind the video. looks: [(start,{text: evidence})]."""
+    from kinetic import lasts
+    tried=np.arange(low,high+STEP,STEP);total=np.zeros(len(tried));by={}
+    for c in cues:by.setdefault(c.text,[]).append((c.start,max(1.,lasts(c))))
+    for start,found in looks:
+        for text,e in found.items():
+            seen=np.zeros(len(tried))
+            for s,long in by.get(text,()):
+                a=np.maximum(start,s+tried);b=np.minimum(start+LOOK,s+long+tried);seen=np.maximum(seen,np.clip((b-a)/min(long,LOOK),0,1))
+            # A line that is whole in this sound should be heard, and one that is not in it should not. Half a line says little.
+            total+=np.clip((seen-.55)/.35,0,1)*max(-3.,min(MOST,e))-np.clip((.4-seen)/.3,0,1)*max(0.,min(MOST,e)-4.5)
+    if hint is not None:total+=3*(np.abs(tried-hint)<1.5)
+    top=total.max();here=np.flatnonzero(total>=top-.5);k=here[len(here)//2] if tried[here[-1]]-tried[here[0]]<NEAR else int(total.argmax())
+    rest=total[np.abs(tried-tried[k])>NEAR]
+    return float(tried[k]),float(top-(rest.max() if len(rest) else 0))
+
+class Finder:
+    """Listens beside the display. parts: [(from this second of the video, seconds that the song is behind the video)]."""
+    def __init__(self,model=None):
+        self.model=model;self.able=bool(model) or (FOLDER/'words.onnx').is_file();self.lock=threading.Lock();self.thread=None;self.closed=False;self.reset()
+    def reset(self,lyrics=None,range_=(-FAR,FAR),hint=0.):
+        """Start with other lyrics, or none."""
+        with self.lock:
+            self.job=object();self.lyrics=lyrics if lyrics and lyrics.cues else None;self.range=range_;self.hint=hint
+            self.sound=deque();self.end=None;self.parts=[];self.looks=[];self.looked=-99.;self.misses=self.vain=0;self.sure=False
+    def hear(self,pos,data):
+        """data: 16-bit sound at 44100 Hz that ended at this second of the video."""
+        if not self.able or not self.lyrics:return
+        long=len(data)/88200
+        with self.lock:
+            # The viewer jumped, or some sound is missing.
+            if self.end is None or abs(pos-long-self.end)>.35:
+                self.sound.clear();self.looked=-99.
+                if self.end is not None and not self.parts:self.looks=[]
+                self.end=pos-long
+            self.sound.append(data);self.end+=long
+            # The clock of the player and that of the sound differ a little.
+            self.end+=.02*(pos-self.end)
+            while sum(map(len,self.sound))/88200>KEEP+1:self.sound.popleft()
+        if self.thread is None:
+            self.thread=threading.Thread(target=self.run,daemon=True);self.thread.start()
+    def shift(self,pos):
+        found=None
+        for start,d in self.parts:
+            if found is None or pos>=start:found=d
+        return found
+    def piece(self,start,long=LOOK):
+        """Sound of the video from this second on, or None when it is not there."""
+        np=self.model.np
+        with self.lock:data=b''.join(self.sound);end=self.end
+        begin=end-len(data)/88200
+        if start<begin-.05 or start+1>end:return None
+        a=max(0,round((start-begin)*44100));x=np.frombuffer(data,np.int16)[a:a+round(long*44100)]/32768
+        n=len(x)*RATE//44100;f=np.fft.rfft(x);return np.fft.irfft(f[:n//2+1],n)*n/len(x)
+    def run(self):
+        try:
+            if not self.model:self.model=Model()
+            mine=None
+            while not self.closed:
+                time.sleep(.1)
+                with self.lock:job,lyrics,end,have=self.job,self.lyrics,self.end,sum(map(len,self.sound))/88200
+                if not lyrics or end is None or have<LOOK or end-self.looked<(CALM if self.sure else HOP+min(3.,self.vain*.25)):continue
+                if mine is not job:self.learn(lyrics);mine=job;continue
+                self.look(job,lyrics,end)
+        except Exception as exc: # Without it Nadi works as before.
+            self.able=False;print('words: %r'%exc,file=sys.stderr,flush=True)
+    def learn(self,lyrics):
+        """What every line is worth without any voice, and which language it is."""
+        m=self.model;texts={}
+        for c in lyrics.cues:
+            t=m.tokens.of(c.text)[:LONGEST] if c.text else []
+            if len(t)>2:texts[c.text]=t
+        self.texts=dict(list(texts.items())[:120]);nothing=m.hear(m.np.random.default_rng(1).normal(size=int(LOOK*RATE))*1e-3)
+        some=[n for t in list(self.texts.values())[:4] for n in t][:40]
+        if not some:self.tongue='en';self.empty={};return
+        known=[t for t in TONGUES if t in m.tongue];s=m.score(nothing,[some]*len(known),known);self.tongue=known[s.index(max(s))]
+        self.empty=dict(zip(self.texts,m.score(nothing,list(self.texts.values()),self.tongue)))
+    def compare(self,sound,texts):
+        s=self.model.score(self.model.hear(sound),[self.texts[t] for t in texts],self.tongue)
+        return {t:v-self.empty[t] for t,v in zip(texts,s)}
+    def look(self,job,lyrics,end):
+        start=end-LOOK;sound=self.piece(start);self.looked=end
+        if sound is None or not self.texts or float((sound**2).mean())<1e-6:return
+        cues=lyrics.cues;now=self.shift(end)
+        if self.sure: # Is it still where it was?
+            near={c.text for c in cues if c.text in self.texts and c.start+now<end and c.start+now>start-8};whole=[c.text for c in cues if c.text in self.texts and c.start+now>start-.3 and c.start+now+min(3,.12*len(c.text))<end]
+            if not whole:return
+            found=self.compare(sound,list(near|set(whole)))
+            if max(found.values())>=STRONG*.75:self.misses=0;self.looks=[*self.looks[-3:],(start,found)];return
+            self.misses+=1
+            if self.misses<2:self.looked=end-CALM+2.5;return
+            self.looks=[];self.sure=False # A scene without the song, or another part of it. Search again.
+        found=self.compare(sound,list(self.texts));best=max(found.values())
+        if best>=STRONG*.75 or self.looks:self.looks=[*self.looks[-7:],(start,found)]
+        if best<STRONG*.75:self.vain+=1;return
+        self.vain=0
+        d,lead=places(self.looks,cues,*self.range,self.model.np,self.hint if now is None else now)
+        if lead<SURE or self.job is not job:return
+        d=self.exact(cues,d,found,start,end)
+        with self.lock:
+            if self.job is not job:return
+            if now is None:self.parts=[(0.,d)]
+            elif abs(d-now)>SMALL:
+                # The song stood still, or the viewer jumped over a scene.
+                self.parts=[p for p in self.parts if p[0]<start-1] or [];self.parts.append((max(0.,start-2) if self.parts else 0.,d))
+            self.sure=True;self.misses=0
+    def exact(self,cues,d,found,start,end):
+        """The place by the beginning of the clearest lines: once their first word is cut off, they fit much worse."""
+        np=self.model.np;out=[]
+        lines=sorted((c for c in cues if found.get(c.text,0)>=STRONG and start-.8<c.start+d<end-2),key=lambda c:-found[c.text])[:2]
+        for c in lines:
+            tries=np.arange(-1.6,2.5,.4);worth=[]
+            for o in tries:
+                x=self.piece(c.start+d+o,LOOK-1);worth.append(None if x is None or len(x)<RATE*1.6 else self.compare(x,[c.text])[c.text])
+            good=[(o,v) for o,v in zip(tries,worth) if v is not None]
+            if len(good)<6:continue
+            top=max(v for _,v in good);low=min(v for o,v in good if o>=good[[v for _,v in good].index(top)][0]);half=top-.4*(top-low)
+            if top-low<6:continue
+            last=max(i for i,(o,v) in enumerate(good) if v>=half)
+            if last+1>=len(good):continue
+            (a,p),(b,q)=good[last],good[last+1];out.append(d+a+(b-a)*(p-half)/max(.1,p-q)-CUT)
+        return float(np.mean(out)) if out and max(out)-min(out)<1.5 else d
+CUT=.3 # Seconds of the first word that may be missing before the line fits worse. Measured with three songs.
