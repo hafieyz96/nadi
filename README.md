@@ -12,13 +12,19 @@ Lyrics that move with your music, on Windows. Nadi follows whatever plays on the
 - **Desktop**: only the words, on your wallpaper and below your windows. Clicks go through them. Right-click the Nadi icon near the clock to move them or go back. With more than one screen they go to the screen you use: the one with the active window, or where you click the wallpaper. Each screen keeps its own place for them. Turn this off with *Follow the screen I use*.
 - **Cinema**: a full screen lyric video. `Esc` leaves it.
 
-There are 23 styles and 18 ways for the words to move. *Auto* picks what suits the song. *Visualizer* and *Animation* have their own buttons at the bottom. Animation has five levels, Lowest, Low, Medium, Hard and Hardcore, for how much the words and the picture move. On Auto it goes up and down with the song, and the button shows the level of this moment. Keys: `Space` play or pause, `S` style, `V` visualizer, `A` animation, `B` instruments, `K` knobs, `F` cinema, arrows jump 5 seconds.
+There are 33 styles and 18 ways for the words to move. *Auto* picks what suits the song. *Visualizer* and *Animation* have their own buttons at the bottom. Animation has five levels, Lowest, Low, Medium, Hard and Hardcore, for how much the words and the picture move. On Auto it goes up and down with the song, and the button shows the level of this moment. Keys: `Space` play or pause, `S` style, `V` visualizer, `A` animation, `B` instruments, `K` knobs, `F` cinema, arrows jump 5 seconds.
 
 ## Impact and knobs
 
 Nadi hears the kick, the snare and the moment the band comes in. In heavy songs the picture jumps, shakes and sends out rings on every hit; calm songs stay calm. The song itself decides that, not only what its artist is known for: a soft song of a metal band gets a soft look and gentle moves, and slow, sad lyrics keep slow rock from being hammered. After a change of song a small ring turns at the top right while Nadi listens, for 5 to 12 seconds; it closes when the song is known. *Visualizer knobs* has Impact, Bass, Mid, Treble, Sensitivity and Speed. All are on Auto until you turn them, and they change the picture only, never the sound.
 
 ## Screams and solos
+
+The words of the lyrics count too: a song about missing somebody gets handwriting or a page of a diary, a love song gets a letter, and lo-fi gets soft letters on film. `engine/feeling.py` has the words, in Malay, Indonesian and English. Ten of the styles bring letters of their own, in `web/fonts`.
+
+When a song is paused for five seconds, or its player goes on but nothing is heard for six, the lyrics fall apart into lights and the stage becomes a screen saver with the time and now and then a line of a song. They come back with the music.
+
+Nadi knows where in the lyrics a song is by the words themselves. It also finds when each word of a line is sung, so that the colour moves with the voice: at once in lines that come back, and in every line the next time the song plays. The times are kept in `Words` in the data folder. A small speech model (Whisper base) runs on the PC and says which line fits the last seconds of singing, so a long opening scene or another version of the song does not matter. It takes a few lines of clear singing; until then, and in the browser, Nadi goes by the voice alone. `python tests/words.py` tries it with speech.
 
 Nadi also hears when a voice holds a long scream or note, and when an instrument plays a solo. A held word comes to the front alone, and its letters stretch for as long as the voice lasts. In a solo a light flies in front of the camera: it rises and falls with the notes, and a note that is held opens it up. In a sad or soft song the word only grows; it trembles and shakes the picture when the level of the animation is Medium or higher. *Animation: Lowest* turns the scream off, *Visualizer: Off* the solo.
 
@@ -35,6 +41,10 @@ Nadi hears the finished mix, not each instrument alone, so it guesses. In tests 
 ## Timing of the lyrics
 
 Nadi listens for the voice and moves the lyrics when they are half a second or more off. The first time this takes about one to two minutes of a song; after that the song starts right. It only does so when it is sure: in a test with ten songs it was sure for five, and left the others as they were. − and + always win. Click the time between them for Auto.
+
+Lyrics still off? Press *Sync* (or L) while someone sings, or just after. The Windows app then goes back through the sound of the last seconds, up to 24, compares it with every line of the lyrics, and moves them to the right place. If it recognises no words, it listens for up to 25 seconds more and then says so. In a browser, Sync starts the slower listening again.
+
+Nadi also looks for lyrics by the name of the song alone: labels such as *(Official Video)* do not count, and in the Windows app a video with another length than the record, or a live recording, gets the lyrics of the record, matched to the voice.
 
 A music video is often longer than the song: a story before the music, or a scene in the middle. Nadi then listens for where the song is, and shows no lyrics before it knows: usually after the first lines, and the next time from the start. In tests with five such videos the lyrics came in at the right place, one of them with a doubt of a second. A line leaves the screen when its words are done and the voice is gone. In dense music a guitar can pass for a voice, so a line stays four seconds at most.
 
@@ -118,4 +128,4 @@ To try it before it is in the Chrome Web Store: open `chrome://extensions`, turn
 
 ## Licence
 
-[MIT](LICENSE). The installer also holds Python, Pillow, PyYAML, the PyInstaller loader and the WebView2 SDK; their licences are in its `licenses` folder. Lyrics belong to their owners and are not part of this project.
+[MIT](LICENSE). The installer also holds Python, Pillow, PyYAML, NumPy, ONNX Runtime, Whisper base, ten fonts, the PyInstaller loader and the WebView2 SDK; their licences are in its `licenses` folder. Lyrics belong to their owners and are not part of this project.

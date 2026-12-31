@@ -32,7 +32,7 @@ function wake(on){ // The screen stays on while music plays.
 const has=name=>{const c=document.createElement('canvas').getContext('2d'),w=f=>{c.font='700 80px '+f;return c.measureText('mmMWQgil147').width};return ['monospace','serif'].some(f=>w(`"${name}",${f}`)!==w(f))};
 /** Styles.txt with fonts that this computer has. "file" is the font that kinetic.py measures with. */
 function dressed(){
-  const got=new Map(),there=n=>got.get(n)??(got.set(n,has(n)),got.get(n));
+  const got=new Map(),there=n=>got.get(n)??(got.set(n,n.startsWith('Nadi ')||has(n)),got.get(n));
   return STYLES.trim().split('\n').map(line=>{
     const s=Object.fromEntries(line.split('\t').map(p=>[p.slice(0,p.indexOf('=')),p.slice(p.indexOf('=')+1)]));
     if(!there(s.font)||!there(s.thin)){
@@ -41,7 +41,7 @@ function dressed(){
     s.file=s.font+'|'+s.weight;s.thinfile=s.thin+'|'+s.thinweight;return Object.entries(s).map(p=>p.join('=')).join('\t');
   }).join('\n')+'\n';
 }
-const FONTS=[['Outfit','fonts/outfit.woff2','100 900'],['Cinzel','fonts/cinzel.woff2','400 900'],['Barlow','fonts/barlow-300.woff2','300'],['Barlow','fonts/barlow-800.woff2','700 900']];
+const FONTS=[['Outfit','fonts/outfit.woff2','100 900'],['Cinzel','fonts/cinzel.woff2','400 900'],['Barlow','fonts/barlow-300.woff2','300'],['Barlow','fonts/barlow-800.woff2','700 900'],...OWN];
 const calls=new Map();let count=0; // Web requests that the extension makes for the engine
 async function ask(url){
   // These two answer any web page. The others only answer the extension.

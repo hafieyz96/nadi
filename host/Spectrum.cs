@@ -1,6 +1,7 @@
 // Windows process loopback -> 24 spectrum values, and how loud the middle of the stereo picture is where voices are.
 // After them comes the leading tone: its pitch, and how clearly it stands out. See moments.py. Last come the instruments, see Band.cs.
 // Spectrum.exe <edge> <helper> hears Edge. Spectrum.exe all <helper> hears the whole PC. No file output or audio renderer.
+// While it listens, lines that start with "a" hold the sound itself for words.py: the middle, 16 bits, 44100 Hz, in base64. They go to Nadi on this PC only.
 // Spectrum.exe pipe reads 16-bit stereo sound at 44100 Hz from its input instead, for tests.
 using System;
 using System.Diagnostics;
@@ -100,7 +101,9 @@ class Spectrum {
         for(int i=0;i<N;i++)window[i]=.5-.5*Math.Cos(2*Math.PI*i/(N-1));
         for(int i=0;i<M;i++)hann[i]=.5-.5*Math.Cos(2*Math.PI*i/(M-1));
     }
+    byte[] heard=new byte[1<<18];int kept;bool tell;
     void Take(short l,short r){
+        if(tell){if(kept+2>heard.Length)kept=0;int m=(l+r)/2;heard[kept++]=(byte)m;heard[kept++]=(byte)(m>>8);}
         left[write]=l/32768.0;right[write]=r/32768.0;write=(write+1)&(N-1);
         mid[place]=(l+r)/65536.0;place=(place+1)&(M-1);
         band.Take(l/32768.0,r/32768.0);
@@ -204,6 +207,8 @@ class Spectrum {
         // In tenths of a decibel. See voice.py.
         double loud=5*Math.Log10(1e-10+voice*16/(N*N))+5*Math.Log10(1e-10+heart*16/(N*N));
         Console.WriteLine(string.Join(",",bands)+","+(int)Math.Round(10*(loud+100))+","+tone+","+clear+","+band.Report());
+        if(kept>0)Console.WriteLine("a"+Convert.ToBase64String(heard,0,kept));
+        kept=0;
     }
     // all: everything except this process tree, which makes no sound itself.
     void Run(Process edge,Process parent,bool all){
@@ -217,7 +222,7 @@ class Spectrum {
             client.GetService(ref id,out service);
             var capture=(ICapture)service;
             var timer=Stopwatch.StartNew();
-            client.Start();
+            tell=true;client.Start();
             try{
                 while(!edge.HasExited && !parent.HasExited){
                     if(evt.WaitOne(120))Read(capture);

@@ -1,5 +1,5 @@
 """Compose a timed lyric into big positioned words. app.html animates them."""
-import bisect, random, re, unicodedata, zlib
+import bisect, random, re, sys, unicodedata, zlib
 from functools import lru_cache
 from pathlib import Path
 try:from PIL import ImageFont
@@ -8,8 +8,12 @@ except ImportError:ImageFont=None
 # Styles.txt holds every look: one style per line, shared with app.html.
 STYLES=[dict(pair.split('=',1) for pair in line.split('\t'))
         for line in (Path(__file__).parent/'Styles.txt').read_text(encoding='utf-8').splitlines() if line]
+ROOT=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent.parent))/'web'
+def letters(file):
+    """Fonts that come with Nadi are in web/fonts. All others belong to Windows."""
+    return str(ROOT/file) if file.startswith('fonts/') else file
 def installed(file):
-    try:ImageFont.truetype(file,20);return True
+    try:ImageFont.truetype(letters(file),20);return True
     except (OSError,AttributeError):return False
 def substitute(style,has=installed):
     """Some fonts come with Microsoft Office. A PC without them gets the fonts that every Windows has."""
@@ -52,7 +56,7 @@ class Styles:
         self.fixed=False # True after the user picked a style from the menu. It holds for the song that is playing.
         self.since=None;self.mine=None # The song that the picked style belongs to.
     def pick(self,number):
-        """Keep style 1-20 for this song. 0 goes back to the style that suits the music."""
+        """Keep style 1 to the last for this song. 0 goes back to the style that suits the music."""
         self.fixed=0<number<=len(STYLES);self.mine=self.key
         if self.fixed:
             self.style=number-1;self.used.remove(self.style);self.used.append(self.style)
@@ -64,11 +68,14 @@ class Styles:
         self.used.remove(self.style);self.used.append(self.style)
         self.fit=[i for i in self.fit if i!=self.style]
         self.waiting=self.fixed=False
-    def suiting(self,tags,mood,calm):
+    def suiting(self,tags,mood,calm,feel=None):
         fit=fitting(tags or {}) or (fitting(mood) if mood else [])
+        # What the words are about comes first, but not in music that is made to hit hard.
+        if feel and calm is not False and not (fit and float(STYLES[fit[0]].get('punch',0))):fit=[*dict.fromkeys(fitting(feel)+fit[:1])]
         return [i for i in dict.fromkeys(fit+fitting(GENTLE)) if soft(i)] if calm else fit
-    def choose(self,d,tags=None,mood=None,now=None,calm=None):
+    def choose(self,d,tags=None,mood=None,now=None,calm=None,feel=()):
         """tags is None while the genre is being looked up. mood is None until enough was heard.
+        feel is None while the lyrics are being looked up, else what they are about, see feeling.py.
         Whichever answers first decides, so a song changes its look only once.
         calm says how the song itself sounds, see Force. When the look does not suit that, it changes once more.
         When nothing answers in 12 seconds, another style comes anyway: no song looks like the one before."""
@@ -79,8 +86,8 @@ class Styles:
             elif new!=self.mine:self.fixed=False
             self.key=new;self.waiting=not self.fixed;self.fit=[];self.since=now;self.calm=None
         if d and not d['ad'] and not self.fixed:
-            if self.waiting and (tags is not None or mood):
-                self.fit=self.suiting(tags,mood,calm);self.calm=calm
+            if self.waiting and (tags is not None or mood) and feel is not None:
+                self.fit=self.suiting(tags,mood,calm,feel);self.calm=calm
                 if self.fit:self.next()
             if now is not None:
                 if self.since is None:self.since=now
@@ -88,13 +95,13 @@ class Styles:
             if calm is not None and calm!=self.calm and not self.waiting:
                 self.calm=calm
                 if calm!=soft(self.style):
-                    self.fit=self.suiting(tags,mood,calm)
+                    self.fit=self.suiting(tags,mood,calm,feel)
                     if self.fit and self.style not in self.fit:self.next()
         return self.style
 
 @lru_cache(maxsize=2*len(STYLES))
 def face(style,bold=True):
-    try:return ImageFont.truetype(STYLES[style]['file' if bold else 'thinfile'],100)
+    try:return ImageFont.truetype(letters(STYLES[style]['file' if bold else 'thinfile']),100)
     except (OSError,AttributeError):return None
 
 def measure(style,word,bold=True):
@@ -189,7 +196,7 @@ def headline(style,title,artist):
 
 def lasts(cue):
     """How long a line without word timing is sung."""
-    return min((cue.end-cue.start)*.8,1+.15*len(cue.text))
+    return min((cue.end-cue.start)*(.8 if cue.pace==1 else .9),cue.pace*(1+.15*len(cue.text)))
 
 def starts(cue,layout):
     """When each word appears. Without word timing, spread them over the first part of the line."""

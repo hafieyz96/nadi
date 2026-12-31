@@ -1,12 +1,13 @@
 """Frequency levels of what this PC plays. Spectrum.exe listens, and nothing is saved."""
-import os, subprocess, sys, threading, time
+import binascii, os, subprocess, sys, threading, time
+from collections import deque
 from pathlib import Path
 from band import FIELDS
 
 EXE=Path(sys.executable).parent.parent/"Spectrum.exe" if getattr(sys,"frozen",False) else Path(__file__).parent.parent/"dist/Nadi/Spectrum.exe"
 class Spectrum:
     def __init__(self):
-        self.proc=None;self.reading=None;self.next_try=0;self.voice=self.lead=self.band=None
+        self.proc=None;self.reading=None;self.next_try=0;self.sound=deque(maxlen=60);self.voice=self.lead=self.band=None
     def stop(self):
         proc,self.proc=self.proc,None
         if proc is not None and proc.poll() is None:
@@ -17,6 +18,10 @@ class Spectrum:
         with proc.stdout as pipe:
             for line in pipe:
                 if proc is not self.proc:break
+                if line[:1]==b'a': # For words.py
+                    try:self.sound.append((time.monotonic(),binascii.a2b_base64(line[1:])))
+                    except ValueError:pass
+                    continue
                 try:values=list(map(int,line.split(b',')))
                 except ValueError:continue
                 if len(values)==27+FIELDS and all(0<=v<=255 for v in values[:24]):

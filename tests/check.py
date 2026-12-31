@@ -7,6 +7,7 @@ from unittest.mock import patch
 import catalog,engine,follow,kinetic,media,setlist,sound,voice
 from moments import Moments
 from band import Band,FIELDS
+from feeling import feelings
 from director import HARD,Director
 from lyrics import Lyrics
 from sound import Force,Hits,Shape
@@ -40,6 +41,69 @@ class Media(unittest.TestCase):
         self.assertEqual(media.convert(said(app='Chrome',browser='Google Chrome'))['app'],'Chrome')
         self.assertEqual(media.convert(said(app='Spotify.exe',browser=''))['app'],'Spotify')
         self.assertIsNotNone(media.convert(said(browser=5)))
+    def test_labels(self):
+        for t in ('(Official Musik Video)','[Official Muzik Video]','(Official Musik Video) HD','| Official Musik Video','(Musik Video Official)','Official Musik Video','(Video Muzik Rasmi)',
+                '(Official Lyric Video) 4K','OFFICIAL M/V','(Lirik Rasmi)','(Video Klip Official)','- Official Lirik Video','(Official Music Video) (4K)','[MV]','(Audio)'):
+            self.assertEqual(engine.song('Band - Song '+t),('Band','Song'),t)
+        for t in ('Song (Live)','Radio Video','Video Killed The Radio Star','New Music','Full Moon (Remix)'):self.assertEqual(engine.song('Band - '+t),('Band',t))
+        self.assertEqual(engine.song('Lirik - Video'),('Lirik','Video'))
+        self.assertEqual(engine.song('Biar Putih Tulang - Dinamik -  Trending Lyric Video'),('Biar Putih Tulang','Dinamik'))
+        self.assertEqual(engine.song('Wali Band - Cari Jodoh (Official Music Video) | NAGASWARA'),('Wali Band','Cari Jodoh'))
+        self.assertEqual(engine.song('Dinamik - Biar Putih Tulang (First Version)'),('Dinamik','Biar Putih Tulang'))
+    def test_versions(self):
+        same=catalog.same;v='Dinamik - Biar Putih Tulang '
+        for t in ('(First Version)','(Versi Asal)','[Album Version]','(Original Version)'):self.assertTrue(same(v+t,'Dinamik','Biar Putih Tulang'),t);self.assertEqual(catalog.query(v+t),'dinamik biar putih tulang')
+        for t in ('(Live Version)','(Second Version)','(Acoustic)'):self.assertFalse(same(v+t,'Dinamik','Biar Putih Tulang'),t)
+        row=lambda i,long,start:dict(id=i,artistName='Dinamik',trackName='Biar Putih Tulang',duration=long,syncedLyrics='[00:%02d.00]satu dua tiga\n[00:%02d.00]empat lima'%(start,start+6))
+        with tempfile.TemporaryDirectory() as folder,patch.object(catalog,'fetch',lambda url,*a:[row(5,294,30)] if 'lrclib' in url else {}):
+            f=Path(folder)/'x.lrc';self.assertEqual(catalog.lookup('Dinamik','Biar Putih Tulang (Second Version)',310,f),'Lyrics saved')
+            self.assertEqual(catalog.Lyrics(f.read_text()).near,16)
+        with patch.object(catalog,'fetch',lambda url,*a:[row(5,294,30)] if 'lrclib' in url else {}):
+            self.assertIn('Line timing',catalog.lookup('','Biar Putih Tulang',294,raw='Biar Putih Tulang (Official Music Video)'))
+            self.assertIn('No matching',catalog.lookup('','Biar Putih Tulang',294,raw='Biar Putih Tulang'))
+    def test_any_length(self):
+        """A music video has another length than the record. Its words are the same, and Nadi can listen for them."""
+        row=lambda **k:dict(dict(id=5,artistName='Two Door Cinema Club',trackName='Bad Decisions',duration=233,syncedLyrics='[00:10.00]one two\n[00:20.00]three four'),**k)
+        look=lambda title,long,listens,rows:catalog.lookup('Two Door Cinema Club',title,long,Path(folder)/'y.lrc',raw='Two Door Cinema Club - '+title,listens=listens)
+        with tempfile.TemporaryDirectory() as folder:
+            for title in ('Bad Decisions','Bad Decisions (Official Video)','Bad Decisions (Live at Home)','Bad Decisions (Some Film) [4K]'):
+                with patch.object(catalog,'fetch',lambda url,*a:[row()] if 'lrclib' in url else {}):
+                    self.assertEqual(look(title,200,True,0),'Lyrics saved',title);self.assertEqual(catalog.Lyrics((Path(folder)/'y.lrc').read_text()).near,33)
+                    self.assertIn('No matching',look(title,200,False,0))
+            with patch.object(catalog,'fetch',lambda url,*a:[row()] if 'lrclib' in url else {}):
+                for title in ('Bad Decisions (Remix)','Bad Decisions (Instrumental)','Something Else'):self.assertIn('No matching',look(title,233,True,0),title)
+    def test_slow_answers(self):
+        """One question that hangs does not hold up the others, and silence is not taken for a no."""
+        row=dict(id=5,artistName='Band',trackName='Song',duration=200,syncedLyrics='[00:10.00]one two')
+        def fetch(url,*a):
+            if 'lrclib' not in url:return {}
+            if 'track_name' in url:time.sleep(2);return []
+            return [row]
+        with tempfile.TemporaryDirectory() as folder,patch.object(catalog,'fetch',fetch):
+            t=time.monotonic();self.assertEqual(catalog.lookup('Band','Song',200,Path(folder)/'z.lrc'),'Lyrics saved');self.assertLess(time.monotonic()-t,1.2)
+            with patch.object(catalog,'PATIENCE',.3),patch.object(catalog.together,'__defaults__',(None,.3)):row['trackName']='Other';self.assertRaises(TimeoutError,catalog.lookup,'Band','Song',200,Path(folder)/'n.lrc')
+    def test_new_song_does_not_wait(self):
+        c=catalog.Catalog();asked=[]
+        with patch.object(catalog,'lookup',lambda a,t,*k:asked.append(t) or time.sleep(.3) or 'no'):
+            say=lambda t,now:c.status('Band',t,dict(duration=200,video=t,title=t,running=True),now)
+            say('A',1);say('A',2);say('B',3);say('B',4);time.sleep(.1);self.assertEqual(asked,['A','B']);time.sleep(.4)
+            self.assertEqual(say('B',5),'no');self.assertFalse(c.pending)
+    def test_sync_button(self):
+        """Sync forgets every timing of the song, keeps the lines where they are while it listens, and says what came of it."""
+        p=panel();f=p.finder;d=media.convert(said(pos=11,stamp=time.time()*1000));p.frame(d,100);key=d['video']
+        f.able=True;f.sound.append(b'0'*88200);f.end=11.;p.prefs[key]=2500;p.command('sync',d);self.assertNotIn(key,p.prefs)
+        now=time.monotonic();p.frame(d,now);self.assertEqual((f.asked,len(f.sound),p.delay(d),p.tip),(2.5,1,2500,'Matching the words…'))
+        f.parts=[(0.,-3.)];p.frame(d,now+.4);self.assertEqual(p.delay(d),2500) # Not sure yet
+        f.sure=True;f.asked=None;p.frame(d,now+.5);self.assertEqual(p.delay(d),-3000);self.assertIn('Synced with the voice  ·  -3.0 s',p.tip);self.assertIsNone(p.wrong)
+        # When it finds nothing, everything is as it was.
+        p.prefs[key]=700;kept={'text':p.print_(),'lines':{'0':[10.5,[0.]*len(p.lyrics.cues[0].text.split())]}};w=p.words_file(d);w.parent.mkdir(exist_ok=True);w.write_text(json.dumps(kept))
+        p.command('sync',d);p.command('sync',d);p.frame(d,time.monotonic());self.assertFalse(f.heard);p.frame(d,time.monotonic()+99);self.assertIn('No clear words',p.tip);self.assertIsNone(p.syncing)
+        p.frame(d,time.monotonic()+99.1);self.assertEqual((p.prefs[key],list(f.heard)),(700,[0]));self.assertTrue(w.exists());w.unlink();p.prefs.pop(key);engine.put(p.settings,json.dumps(p.prefs))
+        self.assertTrue(engine.ACTS.fullmatch('sync'))
+    def test_lent_word_times(self):
+        text='[00:10.00]satu dua tiga\n[00:12.00]lain sekali\n';file='lines:\n- start_ms: 50000\n  words:\n  - {start_ms: 50000, text: "Satu "}\n  - {start_ms: 50600, text: "dua "}\n  - {start_ms: 51000, text: tiga}\n'
+        cues=catalog.Lyrics(catalog.lend(text,'A','B',[dict(artistName='A',trackName='B',lyricsfile=file)])).cues
+        self.assertEqual([round(t,2) for t,_,_ in cues[0].words],[10,10.6,11]);self.assertEqual((cues[0].text,cues[1].words),('satu dua tiga',[]))
     def test_split(self):
         for app,title,artist,want in (('Spotify.exe','Bohemian Rhapsody - Live at Wembley','Queen',('Queen','Bohemian Rhapsody (Live at Wembley)')),):
             self.assertEqual(engine.song(media.heading(app,title,artist,'x')),want)
@@ -71,6 +135,21 @@ class Frames(unittest.TestCase):
         self.assertEqual(go(108)['closing'],[])
         # A long pause does not end with a title.
         go(110,pos=11);go(111,pos=12,playing=False);self.assertEqual(go(200)['closing'],[])
+    def test_long_pause(self):
+        p=panel('[ar:Band]\n[00:01.00]One two three four\n[00:12.00]');go=lambda now,**k:p.frame(media.convert(said(**k)),now)
+        go(100,pos=2)
+        for now,idle in ((101,'pause'),(105.9,'pause'),(106.1,'end')):self.assertEqual(go(now,pos=2,playing=False)['idle'],idle)
+        f=go(107,pos=2,playing=False);self.assertEqual((f['away'],f['closing'],f['quote']),(True,[],None))
+        self.assertEqual(go(116,pos=2,playing=False)['quote'][1],'One two three four') # The screen saver has lines of songs too.
+        f=go(117,pos=2);self.assertEqual((f['idle'],f['away'],f['quote']),('',False,None))
+    def test_silence(self):
+        p=panel();go=lambda now,**k:p.frame(media.convert(said(pos=11,**k)),now)
+        for i in range(100):f=go(100+i/10)
+        self.assertEqual(f['idle'],'') # Never heard: it may play on another device.
+        p.spectrum.levels=lambda now:[90]*24;go(110)
+        p.spectrum.levels=lambda now:[0]*24
+        self.assertEqual(go(115)['idle'],'');self.assertEqual((go(117)['idle'],go(117.1)['away']),('end',True))
+        p.spectrum.levels=lambda now:[90]*24;self.assertEqual(go(118)['idle'],'')
     def test_remembered_line(self):
         p=panel('[ar:Band]\n[00:01.00]One two three four\n[00:05.00]Words by: Some One Else\n[00:09.00]Hey\n[00:12.00]')
         p.frame(None,100);self.assertIsNone(p.frame(None,150)['quote'])
@@ -204,7 +283,23 @@ class Impact(unittest.TestCase):
         self.assertIsNone(engine.ACTS.fullmatch('knob bass 9999'))
     def test_styles(self):
         for i,s in enumerate(kinetic.STYLES):self.assertTrue(s['name'] and s['viz'],i)
-        self.assertEqual(len(kinetic.STYLES),23)
+        self.assertEqual(len(kinetic.STYLES),33)
+        # Fonts that come with Nadi are there, and the page knows them.
+        page=(engine.WEB/'app.html').read_text(encoding='utf-8')
+        for s in kinetic.STYLES[23:]:
+            self.assertTrue(all((engine.WEB/s[k]).is_file() and s[k] in page for k in ('file','thinfile')),s['name']);self.assertIn('"%s"'%s['font'],page)
+            self.assertIsNotNone(kinetic.face(kinetic.STYLES.index(s)))
+    def test_feelings(self):
+        f=lambda *lines:feelings(Lyrics('\n'.join('[00:%02d.00]%s'%(i,l) for i,l in enumerate(lines,1))))
+        self.assertEqual(list(f('Pulanglah sayang ku rindu','Masih menunggu kau kembali','Rumah ini')),['feel longing'])
+        self.assertEqual(list(f('I cry alone tonight','all these tears','you left me broken')),['feel heartbreak'])
+        self.assertEqual(f('The train goes over the bridge','and the man reads a book'),{})
+        v=dict(video='x',ad=False);name=lambda *a:kinetic.STYLES[a[0].choose(v,*a[1:])]
+        for _ in range(8):
+            self.assertRegex(name(kinetic.Styles(),{'folk metal':3},None,1,None,{'feel longing':3})['genre'],'feel longing|metal')
+            self.assertNotIn('feel',name(kinetic.Styles(),{'deathcore':5},None,1,None,{'feel longing':3})['genre'])
+        s=kinetic.Styles();s.choose(v,{'pop':3},None,1,None,None);self.assertTrue(s.waiting) # The lyrics are on their way.
+        self.assertEqual(name(s,{'lo-fi':4},None,2,None,{})['name'],'Lofi') if s.used[0]==23 else None
 
 class Moment(unittest.TestCase):
     def play(self,m,seconds,voice,tone=lambda t:0,clear=30,words=True,start=0):
@@ -348,10 +443,11 @@ class LongVideo(unittest.TestCase):
 
 class LineEnds(unittest.TestCase):
     TEXT='[00:10.00]One two three\n[00:30.00]Four five six\n[00:33.00]Seven eight nine'
-    def shown(self,voice):
+    def shown(self,voice,heard=None):
         p=panel(self.TEXT);out=[]
         for i in range(int(48/.05)):
             at=i*.05;now=100+at;loud=voice(at);p.spectrum.lead=None if loud is None else (now-.001,loud,0,30)
+            if heard and i:p.finder.heard=heard;p.finder.parts=[(0.,0.)]
             r=p.frame(media.convert(said(pos=at,stamp=time.time()*1000)),now)['row'];out.append((at,r[3] if r[10]=='LINE' else ''))
         return lambda text:[at for at,t in out if t==text]
     def test_leaves(self):
@@ -365,6 +461,8 @@ class LineEnds(unittest.TestCase):
         sings=lambda *spans:lambda at:800 if any(a<=at<b for a,b in spans) or at<8 and at%2<1 else 620
         self.assertAlmostEqual(self.shown(sings((10.9,14)))('One two three')[0],11,delta=.15)
         self.assertAlmostEqual(self.shown(sings((14,15)))('One two three')[0],11.4,delta=.2)
+        c=Lyrics(self.TEXT).cues;i=next(i for i,c in enumerate(c) if c.text=='One two three')
+        early=self.shown(sings((14,15)),{i:(c[i].start,[0.,.4,.8])})('One two three')[0];self.assertLess(early,c[i].start+.1) # It is known when it is sung.
     def test_word_times(self):
         """Without word times the words spread over the line as people sing, and do not all come at the start."""
         c=Lyrics('[00:10.00]One extraordinary two\n[00:20.00]').cues[0];t=kinetic.starts(c,kinetic.arrange(0,c.text))

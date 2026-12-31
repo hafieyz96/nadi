@@ -18,8 +18,11 @@ if($LASTEXITCODE){throw 'Nadi.exe was not built'}
 & "$net\csc.exe" -nologo -optimize -platform:x64 "-out:$out\Spectrum.exe" host\Spectrum.cs host\Band.cs
 if($LASTEXITCODE){throw 'Spectrum.exe was not built'}
 if($HostOnly){return}
+# The model that recognises sung words: 50 MB of download, once.
+if(!(Test-Path build\ear\words.onnx)){& build\venv\Scripts\python.exe words\make.py build\ear build\whisper.tar.bz2;if($LASTEXITCODE){throw 'The model for words was not made'}}
 & build\venv\Scripts\pyinstaller.exe --noconfirm --clean --log-level ERROR --console --name engine --distpath $out --workpath build\work --specpath build `
-  --add-data "$PSScriptRoot\web;web" --add-data "$PSScriptRoot\engine\Styles.txt;." --paths engine --exclude-module tkinter --exclude-module numpy engine\engine.py
+  --add-data "$PSScriptRoot\web;web" --add-data "$PSScriptRoot\engine\Styles.txt;." --add-data "$PSScriptRoot\build\ear;ear" --paths engine `
+  --exclude-module tkinter --exclude-module onnx --exclude-module onnxruntime.transformers --exclude-module onnxruntime.tools --exclude-module onnxruntime.quantization engine\engine.py
 if($LASTEXITCODE){throw 'The engine was not built'}
 # The licences of everything inside.
 New-Item -ItemType Directory -Force "$out\licenses" | Out-Null
@@ -31,6 +34,11 @@ Copy-Item (Resolve-Path "$site\pyyaml-*.dist-info\licenses\LICENSE") "$out\licen
 Copy-Item (Resolve-Path "$site\pyinstaller-*.dist-info\licenses\COPYING.txt") "$out\licenses\PyInstaller.txt"
 $base=& build\venv\Scripts\python.exe -c "import sys;print(sys.base_prefix)"
 Copy-Item "$base\LICENSE.txt" "$out\licenses\Python.txt"
+Copy-Item (Resolve-Path "$site\numpy-*.dist-info\licenses\LICENSE.txt") "$out\licenses\NumPy.txt"
+Copy-Item "$site\onnxruntime\LICENSE" "$out\licenses\ONNX Runtime.txt"
+Copy-Item "$site\onnxruntime\ThirdPartyNotices.txt" "$out\licenses\ONNX Runtime third parties.txt"
+Copy-Item web\fonts\LICENSES.txt "$out\licenses\Fonts.txt"
+Copy-Item words\LICENSES.txt "$out\licenses\Whisper.txt"
 # One file for other PCs: the setup program with everything inside.
 $zip='build\app.zip'
 if(Test-Path $zip){Remove-Item $zip}
