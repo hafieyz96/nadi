@@ -499,8 +499,8 @@ function feel(dt,lost){
   lead+=(s-lead)*(1-exp(-dt*(s>lead?2.6:3.5)));bend+=(b-bend)*(1-exp(-dt*8));pitch+=(p-pitch)*(1-exp(-dt*15));
   leadT+=dt;
   if(lead<.02){line_.length=lights.length=0}
-  else{line_.push([leadT,pitch,loud,bend]);while(line_.length&&leadT-line_[0][0]>3.4)line_.shift()}
-  if(n!==struck){if(struck!==null&&lead>.2){lights.push([leadT,p,random()]);if(lights.length>28)lights.shift();emit(3+floor(5*heavy),W/2+wayX(leadT),H*.485+wayY(p),420*Z,50*Z,1.1)}struck=n}
+  else{if(!line_.length)takeOff();line_.push([leadT,pitch,loud,bend]);while(line_.length&&leadT-line_[0][0]>3.4)line_.shift()}
+  if(n!==struck){if(struck!==null&&lead>.2){if(leadT-flightAt>13)takeOff();hopFrom=hopTo;hopTo=p;hopAt=leadT;lights.push([leadT,p,random()]);if(lights.length>28)lights.shift();emit(3+floor(5*heavy),W/2+wayX(leadT),H*.485+wayY(p),420*Z,50*Z,1.1)}struck=n}
 }
 // The lead is a light that flies in front of the camera. High notes lift it, low notes drop it, and what it leaves behind rushes past us.
 const FAN=11,warp=Array.from({length:46},()=>({a:random()*TAU,r:.12+random(),z:random()}));
@@ -526,10 +526,68 @@ function hero(L,a){
   for(const [t,p] of lights){const u=(leadT-t)/LONG;if(u>1)continue;const k=away(u),x=cx+wayX(t)*k,y=cy+wayY(p)*k,e=exp(-(leadT-t)*6),r=H*(.012+.012*u)*k+H*.05*e,w=H*(.05+.3*e)*(1+u);
     g.globalAlpha=a*(1-u)*(.3+.7*e);g.drawImage(disc(u*2<.6?L.accent:L.accent2,.2),x-r,y-r,r*2,r*2);g.globalAlpha=a*(.15+.85*e)*(1-u);g.drawImage(disc(L.accent,1),x-w,y-H*.008*k,w*2,H*.016*k)}
   g.globalAlpha=1;
-  // A note that is held or bent opens up, and light breaks out of it
-  if(bend>.03){const z=1+.8*bend;g.save();g.translate(hx,hy);g.rotate(leadT*.15);g.globalAlpha=a*bend*.75;g.drawImage(rays(L.accent,2),-W*z*.6,-W*z*.6,W*z*1.2,W*z*1.2);g.restore();const w=W*(.1+.5*bend),h=H*.016*(1+bend);g.globalAlpha=a*bend;g.drawImage(disc(L.accent,1),hx-w,hy-h,w*2,h*2);g.globalAlpha=1}
-  const R=H*(.09+.12*loud+.22*bend);glowAt(hx,hy,R*1.6,L.accent,.75*a);glowAt(hx,hy,R*.42,light?L.accent:'255,255,255',a);
+  head(L,hx,hy,a);
 }
+function head(L,x,y,a,size=1){ // The light itself. A note that is held or bent opens up, and light breaks out of it.
+  if(bend>.03){const z=(1+.8*bend)*size;g.save();g.translate(x,y);g.rotate(leadT*.15);g.globalAlpha=a*bend*.75;g.drawImage(rays(L.accent,2),-W*z*.6,-W*z*.6,W*z*1.2,W*z*1.2);g.restore();const w=W*(.1+.5*bend)*size,h=H*.016*(1+bend);g.globalAlpha=a*bend;g.drawImage(disc(L.accent,1),x-w,y-h,w*2,h*2);g.globalAlpha=1}
+  const R=H*(.09+.12*loud+.22*bend)*size;glowAt(x,y,R*1.6,L.accent,.75*a);glowAt(x,y,R*.42,pale(L)?L.accent:'255,255,255',a);
+}
+// Other ways to draw the same solo. In all of them a high note stands high and a low note low. See fly().
+const hotOf=L=>pale(L)?L.accent:'255,255,255',level_=p=>H*(.78-.56*p),SPAN=3.2,back_=t=>W*(.8-.86*(leadT-t)/SPAN); // back_: what was played moves to the left
+// The solo at even steps of time, the newest first: [time, height, loudness, bend, age 0 to 1]
+function played_(step){
+  const out=[];let k=null;for(let i=line_.length-1;i>=0;i--){const [t,p,l,b]=line_[i],u=(leadT-t)/SPAN,q=floor(t/step);if(u>1)break;if(q!==k||!i){out.push([t,p,l,b,u]);k=q}}
+  return out}
+const FLY={
+  comet:hero,
+  peaks(L,a){ // Every moment leaves a column as high as its note
+    const step=.07,w=W*.86*step/SPAN,y0=H*.9,hot=hotOf(L),q=g.createLinearGradient(0,H*.2,0,y0);q.addColorStop(0,rgb(L.accent2,.95));q.addColorStop(.55,rgb(L.accent,.7));q.addColorStop(1,rgb(L.accent,.04));
+    let first=null;for(const [t,p,l,,u] of played_(step)){const k=floor(t/step),x=back_((k+1)*step),y=level_(p)-H*.05*l*sin(k*2.4),f=a*min(1,(1-u)*3);first??=[back_(leadT),y];
+      g.globalAlpha=f*(.35+.65*min(1,l*1.6));g.fillStyle=q;g.beginPath();g.roundRect(x-w*.8,y,w*.62,y0-y,w*.3);g.fill();g.globalAlpha=f*(1-.6*u);g.fillStyle=rgb(u<.12?hot:L.accent);g.fillRect(x-w*.8,y-H*.014,w*.62,H*.006)}
+    g.globalAlpha=1;if(first)head(L,...first,a,.7)},
+  ridge(L,a){ // Mountains of sound at the edge of a lake
+    const pts=played_(.03),y0=H*.66,m=pts.length;if(m<3)return;const at=(p,o,z)=>[back_(p[0])-o*W*.05*p[4],y0-z*(H*.04+H*.42*p[1]*(.75+.5*min(1,p[2])))];
+    g.lineJoin='round';for(const [z,k] of [[1,1],[-.42,.45]])for(let o=2;o>=0;o--){
+      const f=i=>{const q=at(pts[i],o,z*(1-.2*o));if(z<0)q[0]+=sin(q[1]*.09/Z+leadT*5)*H*.008;return q},q=g.createLinearGradient(0,y0,W*.8,y0);q.addColorStop(0,rgb(o%2?L.accent2:L.accent,0));q.addColorStop(.35,rgb(o%2?L.accent2:L.accent,1));q.addColorStop(1,rgb(o?L.accent:hotOf(L),1));
+      g.beginPath();for(let i=0;i<m;i++)g.lineTo(...f(i));g.strokeStyle=q;g.globalAlpha=a*k*(1-.28*o);g.lineWidth=(o?1.6:3.6+3*loud)*Z;g.stroke();if(!o){g.globalAlpha=a*k*.2;g.lineWidth=(16+18*loud)*Z;g.stroke()}
+      g.lineTo(at(pts[m-1],o,z)[0],y0);g.lineTo(back_(leadT),y0);const v_=g.createLinearGradient(0,y0-z*H*.42,0,y0);v_.addColorStop(0,rgb(o%2?L.accent2:L.accent,.75));v_.addColorStop(1,rgb(o%2?L.accent2:L.accent,0));g.globalAlpha=a*k*.45;g.fillStyle=v_;g.fill()}
+    g.globalAlpha=a*.5;g.drawImage(disc(L.accent,1),W*.02,y0-H*.006,W*.96,H*.012);g.globalAlpha=1;const h=at(pts[0],0,1);head(L,back_(leadT),h[1],a,.8);glowAt(back_(leadT),y0+(y0-h[1])*.42,H*.09,L.accent,.35*a)},
+  stars(L,a){ // Every note becomes a star, and the melody draws a figure between them
+    const all=lights.filter(l=>leadT-l[0]<SPAN).map(([t,p,r])=>[back_(t),level_(p)+H*.012*sin(leadT*1.4+r*9),(leadT-t)/SPAN,r,t]),hx=back_(leadT),hy=level_(pitch),hot=hotOf(L);
+    g.lineCap='round';for(let i=0;i<all.length;i++){const p=all[i],q=all[i+1]||[hx,hy,0];g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1]);g.strokeStyle=rgb(L.accent,.18*a*(1-p[2]));g.lineWidth=9*Z;g.stroke();g.strokeStyle=rgb(L.accent2,.8*a*(1-p[2]));g.lineWidth=2*Z;g.stroke();
+      if(i>1){g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(all[i-2][0],all[i-2][1]);g.strokeStyle=rgb(L.accent,.4*a*(1-p[2]));g.lineWidth=1.2*Z;g.stroke()}}
+    for(const [x,y,u,r,t] of all){const e=exp(-(leadT-t)*5),q=H*(.03+.025*r+.08*e)*(.8+.2*sin(leadT*7+r*40)),f=a*min(1,(1-u)*2.5);glowAt(x,y,q*2.4,r<.5?L.accent:L.accent2,.55*f);g.fillStyle=rgb(hot,f);g.beginPath();g.moveTo(x-q,y);g.quadraticCurveTo(x,y,x,y-q*1.5);g.quadraticCurveTo(x,y,x+q,y);g.quadraticCurveTo(x,y,x,y+q*1.5);g.quadraticCurveTo(x,y,x-q,y);g.fill();
+      if(e>.05){g.beginPath();g.arc(x,y,H*.16*(1-e),0,TAU);g.strokeStyle=rgb(L.accent,f*e);g.lineWidth=2.5*Z;g.stroke()}}
+    head(L,hx,hy,a,.75)},
+  helix(L,a){ // Two lights that turn around the melody. A loud note throws them apart.
+    const pts=played_(.026),m=pts.length;if(m<3)return;const hot=hotOf(L),wide=p=>H*(.025+.13*min(1,p[2])+.05*p[3])*(1-.5*p[4]),turn_=p=>p[0]*5.2,at=(p,s)=>[back_(p[0]),level_(p[1])+s*wide(p)*sin(turn_(p))];
+    g.lineCap=g.lineJoin='round';let k=null;for(const p of pts){const n=floor(p[0]/.078);if(n===k)continue;k=n;const x=back_(p[0]),y=level_(p[1]),d=wide(p)*sin(turn_(p));g.strokeStyle=rgb(L.accent2,a*(1-p[4])*.5);g.lineWidth=2*Z;g.beginPath();g.moveTo(x,y-d);g.lineTo(x,y+d);g.stroke()}
+    for(const s of [1,-1]){const c=s>0?L.accent:L.accent2;for(let i=0;i<m-1;i+=3){ // In short pieces: the one in front is thick and bright
+        const p=pts[i],z=.5+.5*s*cos(turn_(p)),f=a*(1-p[4]);g.beginPath();for(let j=i;j<=min(m-1,i+3);j++)g.lineTo(...at(pts[j],s));g.strokeStyle=rgb(c,.2*f*(.4+z));g.lineWidth=(6+16*z)*Z;g.stroke();g.strokeStyle=rgb(z>.6&&p[4]<.3?hot:c,f*(.4+.6*z));g.lineWidth=(1.5+4.5*z)*Z;g.stroke()}
+      const h=at(pts[0],s);head(L,back_(leadT),h[1],a*.9,.5)}},
+  halo(L,a){ // The melody runs around the middle: high notes swing out, low ones fall in
+    const pts=played_(.03),m=pts.length;if(m<3)return;const cx=W/2,cy=H*.485,an=t=>t*1.75,r=p=>H*(.09+.3*p[1]+.05*p[2]),at=(t,q)=>[cx+cos(an(t))*q*1.3,cy+sin(an(t))*q],hot=hotOf(L);
+    g.lineCap=g.lineJoin='round';let k=null;for(const p of pts){const n=floor(p[0]/.06);if(n===k)continue;k=n;const q=r(p);g.beginPath();g.moveTo(...at(p[0],H*.075));g.lineTo(...at(p[0],q));g.strokeStyle=rgb(n%2?L.accent:L.accent2,a*(1-p[4])*(.25+.5*min(1,p[2]*1.5)));g.lineWidth=5*Z;g.stroke()}
+    for(let i=0;i<m-1;i+=3){const f=a*(1-pts[i][4]);g.beginPath();for(let j=i;j<=min(m-1,i+3);j++)g.lineTo(...at(pts[j][0],r(pts[j])));g.strokeStyle=rgb(L.accent,.25*f);g.lineWidth=18*Z;g.stroke();g.strokeStyle=rgb(pts[i][4]<.2?hot:L.accent,f);g.lineWidth=(1.5+4*(1-pts[i][4]))*Z;g.stroke()}
+    for(const [t] of lights){const u=(leadT-t)/.9;if(u>1)continue;g.beginPath();g.ellipse(cx,cy,H*(.075+.42*u)*1.3,H*(.075+.42*u),0,0,TAU);g.strokeStyle=rgb(L.accent2,a*.5*(1-u)**2);g.lineWidth=(1+5*(1-u))*Z;g.stroke()}
+    glowAt(cx,cy,H*(.12+.12*loud+.06*boom),L.accent,.6*a);head(L,...at(leadT,r(pts[0])),a,.7)},
+  bounce(L,a){ // The light jumps over the sound itself: low notes to the left, high notes to the right
+    const n=36,w=W*.9/n,x0=W*.05,y0=H*.88,tall_=i=>H*(.03+.36*spec(i/(n-1))),e=leadT-hopAt,u=min(1,e/.28),at=hopFrom+(hopTo-hopFrom)*smooth(u),x=x0+W*.9*(.04+.92*at),i0=max(0,min(n-1,floor((x-x0)/w)));
+    const q=g.createLinearGradient(0,H*.45,0,y0);q.addColorStop(0,rgb(L.accent2,.95));q.addColorStop(1,rgb(L.accent,.25));
+    for(let i=0;i<n;i++){const d=abs(i-i0),press=u<1?0:exp(-(e-.28)*7)*exp(-d*d/3),h=tall_(i)*(1-.35*press),near=exp(-d*d/10);g.globalAlpha=a*(.45+.55*near);g.fillStyle=q;g.beginPath();g.roundRect(x0+i*w+w*.14,y0-h,w*.72,h,w*.2);g.fill();if(near>.05){g.globalAlpha=a*near*(.4+.6*press);g.fillStyle=rgb(hotOf(L));g.fillRect(x0+i*w+w*.14,y0-h-H*.008,w*.72,H*.006)}}
+    g.globalAlpha=1;floor_+=(tall_(i0)-floor_)*.25;const y=y0-floor_-H*.045-H*(.12+.3*abs(hopTo-hopFrom))*sin(PI*u);
+    if(!hops.length||hops[0][2]<leadT)hops.unshift([x,y,leadT]);while(hops.length&&(leadT-hops[hops.length-1][2]>.7||hops[hops.length-1][2]>leadT))hops.pop();
+    g.lineCap='round';for(let i=0;i<hops.length-1;i++){const p=hops[i],f=1-(leadT-p[2])/.7;g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(hops[i+1][0],hops[i+1][1]);g.strokeStyle=rgb(L.accent,a*.22*f);g.lineWidth=(6+26*f)*Z;g.stroke();g.strokeStyle=rgb(f>.7?hotOf(L):L.accent,a*f);g.lineWidth=(1+5*f)*Z;g.stroke()}
+    head(L,x,y,a,.75)},
+};
+// Every solo gets another flight, by chance, and none comes back before all had their turn. A long solo changes on a note.
+let flight='',lastFlight='',flightAt=0,hopFrom=.5,hopTo=.5,hopAt=0,floor_=0;const bag=[],hops=[];
+function takeOff(){
+  if(!bag.length){bag.push(...Object.keys(FLY));for(let i=bag.length-1;i>0;i--){const j=floor(random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]]}if(bag[bag.length-1]===flight)bag.reverse()}
+  lastFlight=lead>.2?flight:'';flight=bag.pop();flightAt=leadT;hops.length=0}
+function fly(L,a){
+  if(!flight||!line_.length)return;const f=min(1,(leadT-flightAt)/.8);
+  if(f<1&&lastFlight)FLY[lastFlight](L,a*(1-f));FLY[flight](L,lastFlight?a*f:a);g.globalAlpha=1}
 function outcry(L){ // The stage closes in around the word that is held, and light breaks out from behind it.
   if(cry<.02&&exhale<.03)return;const c=cry,light=pale(L);
   if(view!=='desktop'&&c>.02){const u=g.createRadialGradient(W/2,H*.485,H*.12,W/2,H*.485,W*(.75-.22*grow));u.addColorStop(0,'rgba(0,0,0,0)');u.addColorStop(1,`rgba(0,0,0,${((light?.3:.82)*c).toFixed(3)})`);g.fillStyle=u;g.fillRect(0,0,W,H)}
@@ -888,7 +946,7 @@ function frame(now){
     if(shown_<1){if(under.width!==W||under.height!==H){under.width=W;under.height=H}ug.globalAlpha=1;ug.clearRect(0,0,W,H);ug.drawImage(cv,0,0)}
     g.globalAlpha=1-.85*lead;g.save();g.translate(0,view==='desktop'?-H*.08:view==='widget'&&/bars|lines/.test(L.viz)?-H*.16*dock:0);VIZ[L.viz](L,(1-.8*lead)*(1-.5*cry)*(.75+.75*solo+.3*grand+.4*chorus)*(1+.45*heavy+.35*heavy*boom));g.restore();g.globalAlpha=1;
     if(solo*(1-lead)>.03)add2(L,()=>perform(L,solo*(1-lead)));
-    if(lead>.03)add2(L,()=>hero(L,min(1,lead*1.25)));
+    if(lead>.03)add2(L,()=>fly(L,min(1,lead*1.25)));
     if(view==='desktop')add2(L,()=>shockwaves(L,dt));
     if(view==='desktop'){fadeOut(1);fadeOut(0);if(shown_<1){g.globalCompositeOperation='destination-in';g.globalAlpha=shown_;g.fillStyle='#000';g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over';g.globalAlpha=1}}
     else if(shown_<1){g.globalAlpha=1-shown_;g.drawImage(under,0,0);g.globalAlpha=1} // Fade over the picture without it
