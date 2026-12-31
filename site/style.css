@@ -82,6 +82,7 @@ footer{background:var(--accent);color:var(--on);padding:clamp(30px,4vw,60px) var
 .letters button{height:100%;border:0;background:none;padding:0;display:flex;align-items:flex-end;justify-content:center;overflow:visible}
 .letters span{display:block;font:900 clamp(96px,28vw,430px)/.74 Unbounded,sans-serif;letter-spacing:-.05em;transform-origin:bottom;transform:scaleY(.8)}
 footer p{display:flex;flex-wrap:wrap;gap:4px 28px;margin-top:28px;font-weight:600}footer a{padding-block:9px}
+.newra{display:inline-flex;align-items:center;gap:7px;padding-block:12px;color:inherit;font-size:13px;font-weight:500;line-height:20px;text-decoration:none}.newra:hover{text-decoration:underline;text-underline-offset:4px}footer .newra{padding-block:12px}.newra svg{padding:4px 5px;box-sizing:content-box;border-radius:6px;background:#fff}
 
 @media(max-width:900px){
   article{grid-template-columns:minmax(0,1fr);align-content:center}.play{justify-content:stretch}.play .big{flex:1}
